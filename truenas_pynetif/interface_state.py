@@ -12,6 +12,7 @@ from truenas_pynetif.address.netlink import (
 )
 from truenas_pynetif.bits import InterfaceFlags
 from truenas_pynetif.ethernet_settings import EthernetHardwareSettings
+from truenas_pynetif.interface import CLONED_PREFIXES
 from truenas_pynetif.netlink import DumpInterrupted
 from truenas_pynetif.utils import INTERNAL_INTERFACES
 
@@ -19,9 +20,6 @@ __all__ = (
     "InterfaceState",
     "list_interface_states",
 )
-
-# Prefixes that indicate a cloned/virtual interface
-CLONED_PREFIXES = ("br", "vlan", "bond")
 
 # Map operstate int to link state string
 _OPERSTATE_TO_LINK_STATE = {

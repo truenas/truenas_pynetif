@@ -1,19 +1,5 @@
 from enum import IntEnum, IntFlag
 
-# Netlink protocol
-NETLINK_GENERIC = 16
-
-# Generic netlink control
-GENL_ID_CTRL = 0x10
-
-# Netlink attribute flag
-NLA_F_NESTED = 0x8000
-
-
-class NLMsgFlags(IntFlag):
-    REQUEST = 0x01
-    ACK = 0x04
-
 
 class EthtoolFlags(IntFlag):
     """ETHTOOL_A_HEADER_FLAGS bits.
@@ -26,10 +12,6 @@ class EthtoolFlags(IntFlag):
     """
 
     COMPACT_BITSETS = 1
-
-
-class NLMsgType(IntEnum):
-    ERROR = 0x02
 
 
 class CtrlCmd(IntEnum):
