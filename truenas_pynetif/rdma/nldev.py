@@ -12,6 +12,7 @@ from truenas_pynetif.netlink._core import (
     parse_attrs,
     recv_msgs,
 )
+from truenas_pynetif.netlink._exceptions import NetlinkError
 from truenas_pynetif.netlink.dataclass_types import RDMALinkInfo
 from truenas_pynetif.rdma.constants import NETLINK_RDMA, NLDevAttr, NLDevCmd
 
@@ -34,8 +35,7 @@ def _request(sock: socket.socket, cmd: int, flags: int, attrs: bytes = b"") -> l
     return [parse_attrs(payload) for _, payload in recv_msgs(sock)]
 
 
-def get_rdma_links(sock: socket.socket) -> list[RDMALinkInfo]:
-    """Get every RDMA port that has a network interface."""
+def _query_rdma_links(sock: socket.socket) -> list[RDMALinkInfo]:
     links: list[RDMALinkInfo] = []
     for dev in _request(sock, NLDevCmd.GET, NLMsgFlags.DUMP):
         name = dev[NLDevAttr.DEV_NAME].rstrip(b"\x00").decode("utf-8", errors="replace")
@@ -51,3 +51,12 @@ def get_rdma_links(sock: socket.socket) -> list[RDMALinkInfo]:
                     netdev = port[NLDevAttr.NDEV_NAME].rstrip(b"\x00").decode("utf-8", errors="replace")
                     links.append(RDMALinkInfo(rdma=name, netdev=netdev))
     return links
+
+
+def get_rdma_links(sock: socket.socket) -> list[RDMALinkInfo]:
+    """Get every RDMA port that has a network interface."""
+    try:
+        return _query_rdma_links(sock)
+    except NetlinkError:
+        # Edge case. A link can be removed during the query. Try again one time.
+        return _query_rdma_links(sock)
