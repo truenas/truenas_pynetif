@@ -1,35 +1,5 @@
 from enum import IntEnum, IntFlag
 
-# Netlink protocol
-NETLINK_ROUTE = 0
-
-# Netlink socket option level
-SOL_NETLINK = 270
-
-
-class NetlinkSockOpt(IntEnum):
-    GET_STRICT_CHK = 12
-
-
-class NLAttrFlags(IntFlag):
-    NESTED = 0x8000
-
-
-class NLMsgFlags(IntFlag):
-    REQUEST = 0x01
-    MULTI = 0x02
-    ACK = 0x04
-    ROOT = 0x100
-    MATCH = 0x200
-    DUMP = ROOT | MATCH
-    DUMP_INTR = 0x10
-
-
-class NLMsgType(IntEnum):
-    NOOP = 0x01
-    ERROR = 0x02
-    DONE = 0x03
-
 
 class RTMType(IntEnum):
     NEWLINK = 16
