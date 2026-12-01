@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import socket
 import struct
-from contextlib import contextmanager
-from collections.abc import Generator
+from contextlib import AbstractContextManager
 
 from truenas_pynetif.diag.constants import (
     NETLINK_SOCK_DIAG,
@@ -12,6 +11,7 @@ from truenas_pynetif.diag.constants import (
 )
 from truenas_pynetif.netlink._core import (
     NLMsgFlags,
+    netlink_socket,
     pack_nlmsg,
     recv_msgs,
 )
@@ -28,13 +28,9 @@ IPPROTO_TCP = 6
 _INET_DIAG_MSG_SIZE = 72
 
 
-@contextmanager
-def netlink_diag() -> Generator[socket.socket, None, None]:
+def netlink_diag() -> AbstractContextManager[socket.socket]:
     """Context manager for a NETLINK_SOCK_DIAG socket."""
-    with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_SOCK_DIAG) as sock:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
-        sock.bind((0, 0))
-        yield sock
+    return netlink_socket(NETLINK_SOCK_DIAG, rcvbuf=65536)
 
 
 def _build_inet_diag_req(

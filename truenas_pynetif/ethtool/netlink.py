@@ -36,6 +36,7 @@ from truenas_pynetif.netlink import DeviceNotFound, NetlinkError, OperationNotSu
 from truenas_pynetif.netlink._core import (
     GENL_ID_CTRL,
     NETLINK_GENERIC,
+    iter_attrs,
     pack_genlmsg,
     pack_nlattr,
     pack_nlattr_nested,
@@ -43,6 +44,7 @@ from truenas_pynetif.netlink._core import (
     pack_nlattr_u32,
     parse_attrs,
     recv_msgs,
+    unpack_str,
 )
 
 __all__ = [
@@ -187,6 +189,25 @@ class EthtoolNetlink:
             raise NetlinkError("Socket not connected")
         return recv_msgs(self._sock)
 
+    def send_request(self, cmd: EthtoolMsg, attrs: bytes) -> None:
+        if self._family_id is None:
+            raise NetlinkError("Family ID not resolved")
+        msg = self._pack_genlmsg(self._family_id, cmd, 1, attrs)
+        if self._sock is None:
+            raise NetlinkError("Socket not connected")
+        self._sock.send(msg)
+
+    def recv_attrs(self) -> list[dict[int, bytes]]:
+        return [
+            parse_attrs(payload, 4)
+            for msg_type, payload in self._recv_msgs()
+            if msg_type == self._family_id
+        ]
+
+    def request(self, cmd: EthtoolMsg, attrs: bytes) -> list[dict[int, bytes]]:
+        self.send_request(cmd, attrs)
+        return self.recv_attrs()
+
     def _resolve_family(self, name: str) -> int:
         attrs = pack_nlattr_str(CtrlAttr.FAMILY_NAME, name)
         msg = self._pack_genlmsg(GENL_ID_CTRL, CtrlCmd.GETFAMILY, 1, attrs)
@@ -240,14 +261,8 @@ class EthtoolNetlink:
                     if byte_val & (1 << bit):
                         mask_bits.add(byte_idx * 8 + bit)
         if EthtoolABitset.BITS in attrs:
-            bits_data = attrs[EthtoolABitset.BITS]
-            offset = 0
-            while offset + 4 <= len(bits_data):
-                nla_len, nla_type = struct.unpack_from("HH", bits_data, offset)
-                if nla_len < 4:
-                    break
-                if (nla_type & 0x7FFF) == EthtoolABitsetBits.BIT:
-                    bit_data = bits_data[offset + 4 : offset + nla_len]
+            for attr_type, bit_data in iter_attrs(attrs[EthtoolABitset.BITS]):
+                if attr_type == EthtoolABitsetBits.BIT:
                     bit_attrs = parse_attrs(bit_data)
                     bit_index = None
                     bit_value = True
@@ -261,80 +276,63 @@ class EthtoolNetlink:
                         value_bits.add(bit_index)
                     if bit_index is not None:
                         mask_bits.add(bit_index)
-                offset += (nla_len + 3) & ~3
         return size, value_bits, mask_bits
 
     def get_link_modes(self, ifname: str) -> LinkModesInfo:
         link_mode_names = self._get_link_mode_names()
         header = self._make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
-        if self._family_id is None:
-            raise NetlinkError("Family ID not resolved")
-        msg = self._pack_genlmsg(self._family_id, EthtoolMsg.LINKMODES_GET, 1, header)
-        if self._sock is None:
-            raise NetlinkError("Socket not connected")
-        self._sock.send(msg)
         result: LinkModesInfo = {
             "speed": None,
             "duplex": "Unknown",
             "autoneg": False,
             "supported_modes": [],
         }
-        for msg_type, payload in self._recv_msgs():
-            if msg_type == self._family_id:
-                attrs = parse_attrs(payload, 4)
-                if EthtoolALinkmodes.SPEED in attrs:
-                    speed = struct.unpack("I", attrs[EthtoolALinkmodes.SPEED][:4])[0]
-                    if speed != 0xFFFFFFFF:
-                        result["speed"] = speed
-                if EthtoolALinkmodes.DUPLEX in attrs:
-                    duplex = attrs[EthtoolALinkmodes.DUPLEX][0]
-                    if duplex == Duplex.FULL:
-                        result["duplex"] = "Full"
-                    elif duplex == Duplex.HALF:
-                        result["duplex"] = "Half"
-                if EthtoolALinkmodes.AUTONEG in attrs:
-                    result["autoneg"] = attrs[EthtoolALinkmodes.AUTONEG][0] == 1
-                if EthtoolALinkmodes.OURS in attrs:
-                    # OURS is packed val=advertising, mask=supported. Take
-                    # mask_bits for the "supported" list.
-                    _, _, mask_bits = self._parse_bitset(attrs[EthtoolALinkmodes.OURS])
-                    modes = []
-                    for bit in sorted(mask_bits):
-                        if bit in link_mode_names:
-                            modes.append(link_mode_names[bit])
-                    result["supported_modes"] = modes
+        for attrs in self.request(EthtoolMsg.LINKMODES_GET, header):
+            if EthtoolALinkmodes.SPEED in attrs:
+                speed = struct.unpack("I", attrs[EthtoolALinkmodes.SPEED][:4])[0]
+                if speed != 0xFFFFFFFF:
+                    result["speed"] = speed
+            if EthtoolALinkmodes.DUPLEX in attrs:
+                duplex = attrs[EthtoolALinkmodes.DUPLEX][0]
+                if duplex == Duplex.FULL:
+                    result["duplex"] = "Full"
+                elif duplex == Duplex.HALF:
+                    result["duplex"] = "Half"
+            if EthtoolALinkmodes.AUTONEG in attrs:
+                result["autoneg"] = attrs[EthtoolALinkmodes.AUTONEG][0] == 1
+            if EthtoolALinkmodes.OURS in attrs:
+                # OURS is packed val=advertising, mask=supported. Take
+                # mask_bits for the "supported" list.
+                _, _, mask_bits = self._parse_bitset(attrs[EthtoolALinkmodes.OURS])
+                modes = []
+                for bit in sorted(mask_bits):
+                    if bit in link_mode_names:
+                        modes.append(link_mode_names[bit])
+                result["supported_modes"] = modes
         return result
 
     def get_link_info(self, ifname: str) -> LinkInfo:
         header = self._make_header(ifname)
-        if self._family_id is None:
-            raise NetlinkError("Family ID not resolved")
-        msg = self._pack_genlmsg(self._family_id, EthtoolMsg.LINKINFO_GET, 1, header)
-        if self._sock is None:
-            raise NetlinkError("Socket not connected")
-        self._sock.send(msg)
         result: LinkInfo = {
             "port": "Unknown",
             "port_num": 0,
             "transceiver": "internal",
             "phyaddr": None,
         }
-        for msg_type, payload in self._recv_msgs():
-            if msg_type == self._family_id:
-                attrs = parse_attrs(payload, 4)
-                if EthtoolALinkinfo.PORT in attrs:
-                    port = attrs[EthtoolALinkinfo.PORT][0]
-                    result["port_num"] = port
-                    try:
-                        port_type = PortType(port)
-                        result["port"] = PORT_TYPE_NAMES.get(port_type, f"Unknown({port})")
-                    except ValueError:
-                        result["port"] = f"Unknown({port})"
-                if EthtoolALinkinfo.TRANSCEIVER in attrs:
-                    xcvr = attrs[EthtoolALinkinfo.TRANSCEIVER][0]
-                    result["transceiver"] = "external" if xcvr == Transceiver.EXTERNAL else "internal"
-                if EthtoolALinkinfo.PHYADDR in attrs:
-                    result["phyaddr"] = attrs[EthtoolALinkinfo.PHYADDR][0]
+        for attrs in self.request(EthtoolMsg.LINKINFO_GET, header):
+            if EthtoolALinkinfo.PORT in attrs:
+                port = attrs[EthtoolALinkinfo.PORT][0]
+                result["port_num"] = port
+                try:
+                    port_type = PortType(port)
+                    result["port"] = PORT_TYPE_NAMES.get(port_type, f"Unknown({port})")
+                except ValueError:
+                    result["port"] = f"Unknown({port})"
+            if EthtoolALinkinfo.TRANSCEIVER in attrs:
+                xcvr = attrs[EthtoolALinkinfo.TRANSCEIVER][0]
+                result["transceiver"] = "external" if xcvr == Transceiver.EXTERNAL else "internal"
+            if EthtoolALinkinfo.PHYADDR in attrs:
+                result["phyaddr"] = attrs[EthtoolALinkinfo.PHYADDR][0]
         return result
 
     def get_fec(self, ifname: str) -> FecModeName | None:
@@ -347,25 +345,15 @@ class EthtoolNetlink:
         reported (e.g. link is down). Falls back to the configured mode otherwise.
         """
         header = self._make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
-        if self._family_id is None:
-            raise NetlinkError("Family ID not resolved")
-        msg = self._pack_genlmsg(self._family_id, EthtoolMsg.FEC_GET, 1, header)
-        if self._sock is None:
-            raise NetlinkError("Socket not connected")
-
         try:
-            self._sock.send(msg)
+            self.send_request(EthtoolMsg.FEC_GET, header)
         except OSError:
             return None
 
         is_auto = False
         active_fec: FecModeName | None = None
         configured_fec: FecModeName | None = None
-        for msg_type, payload in self._recv_msgs():
-            if msg_type != self._family_id:
-                continue
-
-            attrs = parse_attrs(payload, 4)
+        for attrs in self.recv_attrs():
             if EthtoolAFec.AUTO in attrs:
                 is_auto = attrs[EthtoolAFec.AUTO][0] != 0
             if EthtoolAFec.ACTIVE in attrs:
@@ -399,11 +387,6 @@ class EthtoolNetlink:
 
         mode must be one of: "AUTO", "OFF", "RS", "BASER", "LLRS"
         """
-        if self._family_id is None:
-            raise NetlinkError("Family ID not resolved")
-        if self._sock is None:
-            raise NetlinkError("Socket not connected")
-
         header = self._make_header(ifname)
 
         if mode == "AUTO":
@@ -422,9 +405,7 @@ class EthtoolNetlink:
             fec_auto = pack_nlattr(EthtoolAFec.AUTO, struct.pack("B", 0))
             attrs = header + modes + fec_auto
 
-        msg = self._pack_genlmsg(self._family_id, EthtoolMsg.FEC_SET, 1, attrs)
-        self._sock.send(msg)
-        self._recv_msgs()
+        self.request(EthtoolMsg.FEC_SET, attrs)
 
     def get_fec_modes(self, ifname: str) -> list[FecModeName]:
         """Return the configured FEC modes for the interface.
@@ -435,24 +416,14 @@ class EthtoolNetlink:
         not necessarily the full set of hardware-capable modes.
         """
         header = self._make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
-        if self._family_id is None:
-            raise NetlinkError("Family ID not resolved")
-        msg = self._pack_genlmsg(self._family_id, EthtoolMsg.FEC_GET, 1, header)
-        if self._sock is None:
-            raise NetlinkError("Socket not connected")
-
         try:
-            self._sock.send(msg)
+            self.send_request(EthtoolMsg.FEC_GET, header)
         except OSError:
             return []
 
         modes: list[FecModeName] = []
         try:
-            for msg_type, payload in self._recv_msgs():
-                if msg_type != self._family_id:
-                    continue
-
-                attrs = parse_attrs(payload, 4)
+            for attrs in self.recv_attrs():
                 if EthtoolAFec.AUTO in attrs and attrs[EthtoolAFec.AUTO][0] != 0:
                     modes.append("AUTO")
                 if EthtoolAFec.MODES in attrs:
@@ -470,17 +441,9 @@ class EthtoolNetlink:
 
     def get_link_state(self, ifname: str) -> bool:
         header = self._make_header(ifname)
-        if self._family_id is None:
-            raise NetlinkError("Family ID not resolved")
-        msg = self._pack_genlmsg(self._family_id, EthtoolMsg.LINKSTATE_GET, 1, header)
-        if self._sock is None:
-            raise NetlinkError("Socket not connected")
-        self._sock.send(msg)
-        for msg_type, payload in self._recv_msgs():
-            if msg_type == self._family_id:
-                attrs = parse_attrs(payload, 4)
-                if EthtoolALinkstate.LINK in attrs:
-                    return attrs[EthtoolALinkstate.LINK][0] == 1
+        for attrs in self.request(EthtoolMsg.LINKSTATE_GET, header):
+            if EthtoolALinkstate.LINK in attrs:
+                return attrs[EthtoolALinkstate.LINK][0] == 1
         return False
 
     def _query_string_set(self, string_set_id: int, ifname: str = "lo") -> dict[int, str]:
@@ -488,18 +451,10 @@ class EthtoolNetlink:
         stringset = pack_nlattr_nested(EthtoolAStringsets.STRINGSET, stringset_id)
         stringsets = pack_nlattr_nested(EthtoolAStrset.STRINGSETS, stringset)
         header = self._make_header(ifname)
-        if self._family_id is None:
-            raise NetlinkError("Family ID not resolved")
-        msg = self._pack_genlmsg(self._family_id, EthtoolMsg.STRSET_GET, 1, header + stringsets)
-        if self._sock is None:
-            raise NetlinkError("Socket not connected")
-        self._sock.send(msg)
         names: dict[int, str] = {}
-        for msg_type, payload in self._recv_msgs():
-            if msg_type == self._family_id:
-                attrs = parse_attrs(payload, 4)
-                if EthtoolAStrset.STRINGSETS in attrs:
-                    self._parse_stringsets(attrs[EthtoolAStrset.STRINGSETS], names)
+        for attrs in self.request(EthtoolMsg.STRSET_GET, header + stringsets):
+            if EthtoolAStrset.STRINGSETS in attrs:
+                self._parse_stringsets(attrs[EthtoolAStrset.STRINGSETS], names)
         return names
 
     def _get_feature_names(self) -> dict[int, str] | MappingProxyType[int, str]:
@@ -515,14 +470,9 @@ class EthtoolNetlink:
         return self._link_mode_names
 
     def _parse_stringsets(self, data: bytes, names: dict[int, str]) -> None:
-        offset = 0
-        while offset + 4 <= len(data):
-            nla_len, nla_type = struct.unpack_from("HH", data, offset)
-            if nla_len < 4:
-                break
-            if (nla_type & 0x7FFF) == EthtoolAStringsets.STRINGSET:
-                self._parse_stringset(data[offset + 4 : offset + nla_len], names)
-            offset += (nla_len + 3) & ~3
+        for attr_type, attr_data in iter_attrs(data):
+            if attr_type == EthtoolAStringsets.STRINGSET:
+                self._parse_stringset(attr_data, names)
 
     def _parse_stringset(self, data: bytes, names: dict[int, str]) -> None:
         attrs = parse_attrs(data)
@@ -530,41 +480,28 @@ class EthtoolNetlink:
             self._parse_strings(attrs[EthtoolAStringset.STRINGS], names)
 
     def _parse_strings(self, data: bytes, names: dict[int, str]) -> None:
-        offset = 0
-        while offset + 4 <= len(data):
-            nla_len, nla_type = struct.unpack_from("HH", data, offset)
-            if nla_len < 4:
-                break
-            if (nla_type & 0x7FFF) == EthtoolAStrings.STRING:
-                string_attrs = parse_attrs(data[offset + 4 : offset + nla_len])
+        for attr_type, attr_data in iter_attrs(data):
+            if attr_type == EthtoolAStrings.STRING:
+                string_attrs = parse_attrs(attr_data)
                 if EthtoolAString.INDEX in string_attrs and EthtoolAString.VALUE in string_attrs:
                     idx = struct.unpack("I", string_attrs[EthtoolAString.INDEX][:4])[0]
-                    val = string_attrs[EthtoolAString.VALUE].rstrip(b"\x00").decode("utf-8", errors="replace")
+                    val = unpack_str(string_attrs[EthtoolAString.VALUE])
                     names[idx] = val
-            offset += (nla_len + 3) & ~3
 
     def get_features(self, ifname: str) -> FeaturesInfo:
         feature_names = self._get_feature_names()
         header = self._make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
-        if self._family_id is None:
-            raise NetlinkError("Family ID not resolved")
-        msg = self._pack_genlmsg(self._family_id, EthtoolMsg.FEATURES_GET, 1, header)
-        if self._sock is None:
-            raise NetlinkError("Socket not connected")
-        self._sock.send(msg)
         result: FeaturesInfo = {"enabled": [], "disabled": [], "supported": []}
         hw_bits: set[int] = set()
         active_bits: set[int] = set()
         nochange_bits: set[int] = set()
-        for msg_type, payload in self._recv_msgs():
-            if msg_type == self._family_id:
-                attrs = parse_attrs(payload, 4)
-                if EthtoolAFeatures.HW in attrs:
-                    _, hw_bits, _ = self._parse_bitset(attrs[EthtoolAFeatures.HW])
-                if EthtoolAFeatures.ACTIVE in attrs:
-                    _, active_bits, _ = self._parse_bitset(attrs[EthtoolAFeatures.ACTIVE])
-                if EthtoolAFeatures.NOCHANGE in attrs:
-                    _, nochange_bits, _ = self._parse_bitset(attrs[EthtoolAFeatures.NOCHANGE])
+        for attrs in self.request(EthtoolMsg.FEATURES_GET, header):
+            if EthtoolAFeatures.HW in attrs:
+                _, hw_bits, _ = self._parse_bitset(attrs[EthtoolAFeatures.HW])
+            if EthtoolAFeatures.ACTIVE in attrs:
+                _, active_bits, _ = self._parse_bitset(attrs[EthtoolAFeatures.ACTIVE])
+            if EthtoolAFeatures.NOCHANGE in attrs:
+                _, nochange_bits, _ = self._parse_bitset(attrs[EthtoolAFeatures.NOCHANGE])
         for idx in hw_bits:
             name = feature_names.get(idx, f"feature-{idx}")
             if idx not in nochange_bits:
@@ -584,29 +521,20 @@ class EthtoolNetlink:
         set). Returns an empty dict if the interface / driver does not
         support priv-flags.
         """
-        if self._family_id is None:
-            raise NetlinkError("Family ID not resolved")
-        if self._sock is None:
-            raise NetlinkError("Socket not connected")
-
         names = self._query_string_set(EthSS.PRIV_FLAGS, ifname)
         if not names:
             return {}
 
         header = self._make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
-        msg = self._pack_genlmsg(self._family_id, EthtoolMsg.PRIVFLAGS_GET, 1, header)
         try:
-            self._sock.send(msg)
+            self.send_request(EthtoolMsg.PRIVFLAGS_GET, header)
         except OSError:
             return {}
 
         enabled_bits: set[int] = set()
         mask_bits: set[int] = set()
         try:
-            for msg_type, payload in self._recv_msgs():
-                if msg_type != self._family_id:
-                    continue
-                attrs = parse_attrs(payload, 4)
+            for attrs in self.recv_attrs():
                 if EthtoolAPrivflags.FLAGS in attrs:
                     _, enabled_bits, mask_bits = self._parse_bitset(
                         attrs[EthtoolAPrivflags.FLAGS]
@@ -632,11 +560,6 @@ class EthtoolNetlink:
         """
         if not flags:
             return
-        if self._family_id is None:
-            raise NetlinkError("Family ID not resolved")
-        if self._sock is None:
-            raise NetlinkError("Socket not connected")
-
         names = self._query_string_set(EthSS.PRIV_FLAGS, ifname)
         name_to_idx = {v: k for k, v in names.items()}
 
@@ -654,11 +577,7 @@ class EthtoolNetlink:
         bitset = self._pack_compact_bitset(value_bits, mask_bits, bitset_size)
         flags_attr = pack_nlattr_nested(EthtoolAPrivflags.FLAGS, bitset)
         header = self._make_header(ifname)
-        msg = self._pack_genlmsg(
-            self._family_id, EthtoolMsg.PRIVFLAGS_SET, 1, header + flags_attr
-        )
-        self._sock.send(msg)
-        self._recv_msgs()
+        self.request(EthtoolMsg.PRIVFLAGS_SET, header + flags_attr)
 
     def set_rx_flow_hash(self, ifname: str, flow_type: str, hash_spec: str) -> None:
         """Configure RX flow hash fields for a given flow type.
@@ -684,20 +603,11 @@ class EthtoolNetlink:
                 raise ValueError(f"unknown rx-flow-hash spec character {ch!r}")
             mask |= int(bit)
 
-        if self._family_id is None:
-            raise NetlinkError("Family ID not resolved")
-        if self._sock is None:
-            raise NetlinkError("Socket not connected")
-
         header = self._make_header(ifname)
         flow_hash_nest = pack_nlattr_nested(
             EthtoolARss.FLOW_HASH, pack_nlattr_u32(int(flow_attr), mask)
         )
-        msg = self._pack_genlmsg(
-            self._family_id, EthtoolMsg.RSS_SET, 1, header + flow_hash_nest
-        )
-        self._sock.send(msg)
-        self._recv_msgs()
+        self.request(EthtoolMsg.RSS_SET, header + flow_hash_nest)
 
 
 # `ethtool -N` hash-spec letter codes → RXH_* bit.

@@ -2,15 +2,16 @@ from __future__ import annotations
 
 import socket
 import struct
-from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 
 from truenas_pynetif.netlink._core import (
     NLMsgFlags,
+    netlink_socket,
     pack_nlattr_u32,
     pack_nlmsg,
     parse_attrs,
     recv_msgs,
+    unpack_str,
 )
 from truenas_pynetif.netlink._exceptions import NetlinkError
 from truenas_pynetif.netlink.dataclass_types import RDMALinkInfo
@@ -22,12 +23,9 @@ __all__ = (
 )
 
 
-@contextmanager
-def netlink_rdma() -> Generator[socket.socket, None, None]:
+def netlink_rdma() -> AbstractContextManager[socket.socket]:
     """Context manager for a NETLINK_RDMA socket."""
-    with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_RDMA) as sock:
-        sock.bind((0, 0))
-        yield sock
+    return netlink_socket(NETLINK_RDMA)
 
 
 def _request(sock: socket.socket, cmd: int, flags: int, attrs: bytes = b"") -> list[dict[int, bytes]]:
@@ -38,7 +36,7 @@ def _request(sock: socket.socket, cmd: int, flags: int, attrs: bytes = b"") -> l
 def _query_rdma_links(sock: socket.socket) -> list[RDMALinkInfo]:
     links: list[RDMALinkInfo] = []
     for dev in _request(sock, NLDevCmd.GET, NLMsgFlags.DUMP):
-        name = dev[NLDevAttr.DEV_NAME].rstrip(b"\x00").decode("utf-8", errors="replace")
+        name = unpack_str(dev[NLDevAttr.DEV_NAME])
         # A device reply carries its port count in PORT_INDEX
         port_count = struct.unpack("I", dev[NLDevAttr.PORT_INDEX])[0]
         dev_index = struct.unpack("I", dev[NLDevAttr.DEV_INDEX])[0]
@@ -48,7 +46,7 @@ def _query_rdma_links(sock: socket.socket) -> list[RDMALinkInfo]:
             # Not a dump since a dump hides port query errors
             for port in _request(sock, NLDevCmd.PORT_GET, NLMsgFlags.ACK, attrs):
                 if NLDevAttr.NDEV_NAME in port:
-                    netdev = port[NLDevAttr.NDEV_NAME].rstrip(b"\x00").decode("utf-8", errors="replace")
+                    netdev = unpack_str(port[NLDevAttr.NDEV_NAME])
                     links.append(RDMALinkInfo(rdma=name, netdev=netdev))
     return links
 

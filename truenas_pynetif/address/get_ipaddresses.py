@@ -7,7 +7,7 @@ from truenas_pynetif.address.constants import (
     IFAAttr,
     RTMType,
 )
-from truenas_pynetif.netlink import AddressInfo, DeviceNotFound
+from truenas_pynetif.netlink import AddressInfo
 from truenas_pynetif.netlink._core import (
     SOL_NETLINK,
     NetlinkSockOpt,
@@ -17,6 +17,7 @@ from truenas_pynetif.netlink._core import (
     parse_attrs,
     recv_msgs,
     resolve_ifname,
+    unpack_str,
 )
 
 __all__ = ("get_addresses", "get_link_addresses")
@@ -55,7 +56,7 @@ def _parse_address_payload(
     if IFAAttr.BROADCAST in attrs:
         broadcast = format_address(ifa_family, attrs[IFAAttr.BROADCAST])
     if IFAAttr.LABEL in attrs:
-        label = attrs[IFAAttr.LABEL].rstrip(b"\x00").decode("utf-8", errors="replace")
+        label = unpack_str(attrs[IFAAttr.LABEL])
 
     if ifname_cache is not None:
         ifname = resolve_ifname(ifa_index, ifname_cache)

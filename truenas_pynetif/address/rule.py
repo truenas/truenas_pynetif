@@ -19,10 +19,15 @@ from truenas_pynetif.netlink._core import (
     pack_nlmsg,
     parse_attrs,
     recv_msgs,
+    unpack_str,
 )
 from truenas_pynetif.netlink.dataclass_types import RuleInfo
 
-__all__ = ("get_rules", "add_rule", "delete_rule")
+__all__ = ("get_rules", "add_rule", "build_fib_rule_hdr", "delete_rule")
+
+
+def build_fib_rule_hdr(family: int, src_len: int = 0) -> bytes:
+    return struct.pack("BBBBBBBBI", family, 0, src_len, 0, RTTable.UNSPEC, 0, 0, FRAction.TO_TBL, 0)
 
 
 def get_rules(
@@ -38,18 +43,7 @@ def get_rules(
     Returns:
         List of RuleInfo objects for all matching rules.
     """
-    fib_rule_hdr = struct.pack(
-        "BBBBBBBBI",
-        family,
-        0,
-        0,
-        0,
-        RTTable.UNSPEC,
-        0,
-        0,
-        FRAction.TO_TBL,
-        0,
-    )
+    fib_rule_hdr = build_fib_rule_hdr(family)
 
     msg = pack_nlmsg(
         RTMType.GETRULE,
@@ -97,7 +91,7 @@ def get_rules(
 
         iifname = None
         if FRAAttr.IIFNAME in attrs:
-            iifname = attrs[FRAAttr.IIFNAME].rstrip(b"\x00").decode()
+            iifname = unpack_str(attrs[FRAAttr.IIFNAME])
 
         fwmark = None
         if FRAAttr.FWMARK in attrs and len(attrs[FRAAttr.FWMARK]) >= 4:
@@ -155,18 +149,7 @@ def add_rule(
         src_bytes = network.network_address.packed
         family = AddressFamily.INET if network.version == 4 else AddressFamily.INET6
 
-    fib_rule_hdr = struct.pack(
-        "BBBBBBBBI",
-        family,
-        0,
-        src_len,
-        0,
-        RTTable.UNSPEC,
-        0,
-        0,
-        FRAction.TO_TBL,
-        0,
-    )
+    fib_rule_hdr = build_fib_rule_hdr(family, src_len)
 
     attrs = b""
     attrs += pack_nlattr_u32(FRAAttr.TABLE, table)
@@ -199,18 +182,7 @@ def delete_rule(
     Raises:
         NetlinkError: If no rule with this priority exists (errno 2 ENOENT)
     """
-    fib_rule_hdr = struct.pack(
-        "BBBBBBBBI",
-        family,
-        0,
-        0,
-        0,
-        RTTable.UNSPEC,
-        0,
-        0,
-        FRAction.TO_TBL,
-        0,
-    )
+    fib_rule_hdr = build_fib_rule_hdr(family)
     attrs = pack_nlattr_u32(FRAAttr.PRIORITY, priority)
     msg = pack_nlmsg(
         RTMType.DELRULE,

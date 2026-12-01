@@ -225,22 +225,6 @@ class RTScope(IntEnum):
     NOWHERE = 255
 
 
-class IFAFlags(IntFlag):
-    SECONDARY = 0x01
-    TEMPORARY = 0x01
-    NODAD = 0x02
-    OPTIMISTIC = 0x04
-    DADFAILED = 0x08
-    HOMEADDRESS = 0x10
-    DEPRECATED = 0x20
-    TENTATIVE = 0x40
-    PERMANENT = 0x80
-    MANAGETEMPADDR = 0x100
-    NOPREFIXROUTE = 0x200
-    MCAUTOJOIN = 0x400
-    STABLE_PRIVACY = 0x800
-
-
 class IFFlags(IntFlag):
     UP = 0x1
     BROADCAST = 0x2

@@ -1,13 +1,40 @@
 import socket
 import struct
-from contextlib import contextmanager
-from typing import Generator
+from contextlib import AbstractContextManager, contextmanager
+from typing import Generator, Iterator
 
 from truenas_pynetif.netlink._exceptions import (
     DeviceNotFound,
     DumpInterrupted,
     NetlinkError,
     OperationNotSupported,
+)
+
+__all__ = (
+    "GENL_ID_CTRL",
+    "NETLINK_GENERIC",
+    "NETLINK_ROUTE",
+    "NLAttrFlags",
+    "NLMsgFlags",
+    "NLMsgType",
+    "NetlinkSockOpt",
+    "SOL_NETLINK",
+    "format_address",
+    "iter_attrs",
+    "netlink_route",
+    "netlink_socket",
+    "pack_genlmsg",
+    "pack_nlattr",
+    "pack_nlattr_nested",
+    "pack_nlattr_str",
+    "pack_nlattr_u16",
+    "pack_nlattr_u32",
+    "pack_nlattr_u8",
+    "pack_nlmsg",
+    "parse_attrs",
+    "recv_msgs",
+    "resolve_ifname",
+    "unpack_str",
 )
 
 # Netlink protocols
@@ -49,27 +76,20 @@ class NLMsgType:
 
 
 @contextmanager
-def netlink_route(groups: int = 0) -> Generator[socket.socket, None, None]:
+def netlink_socket(
+    protocol: int, *, groups: int = 0, rcvbuf: int | None = None
+) -> Generator[socket.socket, None, None]:
+    """Context manager for a netlink socket."""
+    with socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, protocol) as sock:
+        if rcvbuf is not None:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, rcvbuf)
+        sock.bind((0, groups))
+        yield sock
+
+
+def netlink_route(groups: int = 0) -> AbstractContextManager[socket.socket]:
     """Context manager for NETLINK_ROUTE socket; a socket bound to groups must only be used to receive events."""
-    sock = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_ROUTE)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1048576)
-    sock.bind((0, groups))
-    try:
-        yield sock
-    finally:
-        sock.close()
-
-
-@contextmanager
-def netlink_generic() -> Generator[socket.socket, None, None]:
-    """Context manager for NETLINK_GENERIC socket."""
-    sock = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_GENERIC)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
-    sock.bind((0, 0))
-    try:
-        yield sock
-    finally:
-        sock.close()
+    return netlink_socket(NETLINK_ROUTE, groups=groups, rcvbuf=1048576)
 
 
 def pack_nlattr(attr_type: int, data: bytes) -> bytes:
@@ -161,18 +181,24 @@ def recv_msgs(sock: socket.socket) -> list[tuple[int, bytes]]:
     return messages
 
 
-def parse_attrs(data: bytes, offset: int = 0) -> dict[int, bytes]:
-    """Parse netlink attributes from data."""
-    attrs = {}
+def iter_attrs(data: bytes, offset: int = 0) -> Iterator[tuple[int, bytes]]:
+    """Iterate over the (type, payload) of each netlink attribute in data."""
     while offset + 4 <= len(data):
         nla_len, nla_type = struct.unpack_from("HH", data, offset)
         if nla_len < 4:
             break
-        nla_type_base = nla_type & 0x7FFF
-        attr_data = data[offset + 4 : offset + nla_len]
-        attrs[nla_type_base] = attr_data
+        yield nla_type & 0x7FFF, data[offset + 4 : offset + nla_len]
         offset += (nla_len + 3) & ~3
-    return attrs
+
+
+def parse_attrs(data: bytes, offset: int = 0) -> dict[int, bytes]:
+    """Parse netlink attributes from data."""
+    return dict(iter_attrs(data, offset))
+
+
+def unpack_str(data: bytes) -> str:
+    """Unpack a string netlink attribute."""
+    return data.rstrip(b"\x00").decode("utf-8", errors="replace")
 
 
 def format_address(family: int, data: bytes) -> str | None:
