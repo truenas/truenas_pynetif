@@ -8,8 +8,6 @@ from types import MappingProxyType
 from typing import Iterable, Literal, Self, TypedDict
 
 from truenas_pynetif.ethtool.constants import (
-    GENL_ID_CTRL,
-    NETLINK_GENERIC,
     CtrlAttr,
     CtrlCmd,
     EthSS,
@@ -36,6 +34,8 @@ from truenas_pynetif.ethtool.constants import (
 )
 from truenas_pynetif.netlink import DeviceNotFound, NetlinkError, OperationNotSupported
 from truenas_pynetif.netlink._core import (
+    GENL_ID_CTRL,
+    NETLINK_GENERIC,
     pack_genlmsg,
     pack_nlattr,
     pack_nlattr_nested,

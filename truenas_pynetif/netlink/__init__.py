@@ -2,6 +2,7 @@ from truenas_pynetif.netlink.dataclass_types import (
     AddressInfo,
     InetDiagSockInfo,
     LinkInfo,
+    RDMALinkInfo,
     RouteInfo,
     RuleInfo,
 )
@@ -33,6 +34,7 @@ __all__ = (
     "NetlinkError",
     "OperationNotSupported",
     "ParentInterfaceNotFound",
+    "RDMALinkInfo",
     "RouteAlreadyExists",
     "RouteDoesNotExist",
     "RouteInfo",

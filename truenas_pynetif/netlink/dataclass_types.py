@@ -138,3 +138,11 @@ class InetDiagSockInfo:
     dport: int
     uid: int
     inode: int
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class RDMALinkInfo:
+    """RDMA device and the network interface behind one of its ports."""
+
+    rdma: str
+    netdev: str
