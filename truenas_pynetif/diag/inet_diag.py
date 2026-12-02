@@ -18,8 +18,10 @@ from truenas_pynetif.netlink._core import (
 from truenas_pynetif.netlink.dataclass_types import InetDiagSockInfo
 
 __all__ = (
+    "build_inet_diag_req",
     "get_inet_diag",
     "netlink_diag",
+    "parse_inet_diag_msg",
 )
 
 IPPROTO_TCP = 6
@@ -33,7 +35,7 @@ def netlink_diag() -> AbstractContextManager[socket.socket]:
     return netlink_socket(NETLINK_SOCK_DIAG, rcvbuf=65536)
 
 
-def _build_inet_diag_req(
+def build_inet_diag_req(
     family: int,
     protocol: int,
     states: int,
@@ -47,7 +49,7 @@ def _build_inet_diag_req(
     return header + sockid
 
 
-def _parse_inet_diag_msg(family: int, payload: bytes) -> InetDiagSockInfo | None:
+def parse_inet_diag_msg(family: int, payload: bytes) -> InetDiagSockInfo | None:
     if len(payload) < _INET_DIAG_MSG_SIZE:
         return None
 
@@ -86,7 +88,7 @@ def get_inet_diag(
     Sends a SOCK_DIAG_BY_FAMILY netlink request and returns all matching
     sockets as InetDiagSockInfo entries. Each entry contains the socket's
     source/destination endpoints, TCP state, owning UID, and inode."""
-    req = _build_inet_diag_req(family, protocol, states)
+    req = build_inet_diag_req(family, protocol, states)
     msg = pack_nlmsg(
         SOCK_DIAG_BY_FAMILY,
         NLMsgFlags.REQUEST | NLMsgFlags.ROOT | NLMsgFlags.MATCH,
@@ -98,7 +100,7 @@ def get_inet_diag(
     for msg_type, payload in recv_msgs(sock):
         if msg_type != SOCK_DIAG_BY_FAMILY:
             continue
-        if entry := _parse_inet_diag_msg(family, payload):
+        if entry := parse_inet_diag_msg(family, payload):
             results.append(entry)
 
     return results

@@ -1,6 +1,6 @@
 import socket
 
-from truenas_pynetif.address._link_helpers import _resolve_index, _set_link_flags, send_link_msg
+from truenas_pynetif.address._link_helpers import resolve_index, send_link_msg, set_link_flags
 from truenas_pynetif.address.constants import IFFlags, IFLAAttr, RTMType
 from truenas_pynetif.netlink._core import pack_nlattr_str, pack_nlattr_u32
 
@@ -16,12 +16,12 @@ __all__ = (
 
 def set_link_up(sock: socket.socket, name: str | None = None, *, index: int | None = None) -> None:
     """Bring a network interface up."""
-    _set_link_flags(sock, IFFlags.UP, IFFlags.UP, name=name, index=index)
+    set_link_flags(sock, IFFlags.UP, IFFlags.UP, name=name, index=index)
 
 
 def set_link_down(sock: socket.socket, name: str | None = None, *, index: int | None = None) -> None:
     """Bring a network interface down."""
-    _set_link_flags(sock, 0, IFFlags.UP, name=name, index=index)
+    set_link_flags(sock, 0, IFFlags.UP, name=name, index=index)
 
 
 def set_link_mtu(
@@ -39,7 +39,7 @@ def set_link_mtu(
         name: Interface name (mutually exclusive with index)
         index: Interface index (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     send_link_msg(sock, RTMType.NEWLINK, index, pack_nlattr_u32(IFLAAttr.MTU, mtu))
 
 
@@ -62,7 +62,7 @@ def set_link_name(
         name: Current interface name (mutually exclusive with index)
         index: Current interface index (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     send_link_msg(sock, RTMType.NEWLINK, index, pack_nlattr_str(IFLAAttr.IFNAME, new_name))
 
 
@@ -85,11 +85,11 @@ def set_link_alias(
         name: Interface name (mutually exclusive with index)
         index: Interface index (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     send_link_msg(sock, RTMType.NEWLINK, index, pack_nlattr_str(IFLAAttr.IFALIAS, alias))
 
 
 def delete_link(sock: socket.socket, name: str | None = None, *, index: int | None = None) -> None:
     """Delete a virtual interface (vlan, bond, dummy, etc)."""
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     send_link_msg(sock, RTMType.DELLINK, index)

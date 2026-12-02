@@ -1,7 +1,7 @@
 import socket
 import struct
 
-from truenas_pynetif.address._link_helpers import _resolve_index
+from truenas_pynetif.address._link_helpers import resolve_index
 from truenas_pynetif.address.constants import (
     AddressFamily,
     IFAAttr,
@@ -20,10 +20,10 @@ from truenas_pynetif.netlink._core import (
     unpack_str,
 )
 
-__all__ = ("get_addresses", "get_link_addresses")
+__all__ = ("get_addresses", "get_link_addresses", "parse_address_payload")
 
 
-def _parse_address_payload(payload: bytes, ifname_cache: dict[int, str | None] | None = None) -> AddressInfo | None:
+def parse_address_payload(payload: bytes, ifname_cache: dict[int, str | None] | None = None) -> AddressInfo | None:
     """Parse a NEWADDR payload into AddressInfo. Returns None if invalid."""
     if len(payload) < 8:
         return None
@@ -98,7 +98,7 @@ def get_addresses(sock: socket.socket) -> list[AddressInfo]:
     for msg_type, payload in recv_msgs(sock):
         if msg_type != RTMType.NEWADDR:
             continue
-        if addr_info := _parse_address_payload(payload, ifname_cache):
+        if addr_info := parse_address_payload(payload, ifname_cache):
             addresses.append(addr_info)
 
     return addresses
@@ -117,7 +117,7 @@ def get_link_addresses(
         name: Interface name (mutually exclusive with index)
         index: Interface index (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
 
     # Enable strict checking so kernel filters by interface index
     sock.setsockopt(SOL_NETLINK, NetlinkSockOpt.GET_STRICT_CHK, 1)
@@ -133,7 +133,7 @@ def get_link_addresses(
         for msg_type, payload in recv_msgs(sock):
             if msg_type != RTMType.NEWADDR:
                 continue
-            if addr_info := _parse_address_payload(payload, ifname_cache):
+            if addr_info := parse_address_payload(payload, ifname_cache):
                 addresses.append(addr_info)
 
         return addresses

@@ -18,6 +18,8 @@ from truenas_pynetif.utils import INTERNAL_INTERFACES
 
 __all__ = (
     "InterfaceState",
+    "address_to_alias_dict",
+    "flags_to_names",
     "list_interface_states",
 )
 
@@ -33,12 +35,12 @@ _OPERSTATE_TO_LINK_STATE = {
 }
 
 
-def _flags_to_names(flags: int) -> list[str]:
+def flags_to_names(flags: int) -> list[str]:
     """Convert interface flags bitmask to list of flag names."""
     return [f.name for f in InterfaceFlags if flags & f and f.name]
 
 
-def _address_to_alias_dict(addr: AddressInfo) -> dict[str, str | int]:
+def address_to_alias_dict(addr: AddressInfo) -> dict[str, str | int]:
     """Convert AddressInfo to the alias dict format expected by middleware."""
     if addr.family == AddressFamily.INET:
         af_name = "INET"
@@ -95,7 +97,7 @@ class InterfaceState:
 
         # Build aliases from addresses (only INET and INET6)
         aliases = [
-            _address_to_alias_dict(addr)
+            address_to_alias_dict(addr)
             for addr in self.addresses
             if addr.family in (AddressFamily.INET, AddressFamily.INET6)
         ]
@@ -106,7 +108,7 @@ class InterfaceState:
             "description": self.name,
             "mtu": link.mtu,
             "cloned": self.cloned,
-            "flags": _flags_to_names(link.flags),
+            "flags": flags_to_names(link.flags),
             "nd6_flags": [],  # Not parsed yet - rarely used
             "capabilities": [],
             "link_state": link_state,
@@ -141,15 +143,15 @@ class InterfaceState:
 
         # Bond-specific fields
         if self.name.startswith("bond"):
-            state.update(self._get_bond_info())
+            state.update(self.get_bond_info())
 
         # VLAN-specific fields
         if self.name.startswith("vlan"):
-            state.update(self._get_vlan_info())
+            state.update(self.get_vlan_info())
 
         return state
 
-    def _get_bond_info(self) -> dict[str, Any]:
+    def get_bond_info(self) -> dict[str, Any]:
         """Get bond/lagg specific info from sysfs."""
         result: dict[str, Any] = {
             "protocol": None,
@@ -195,7 +197,7 @@ class InterfaceState:
 
         return result
 
-    def _get_vlan_info(self) -> dict[str, Any]:
+    def get_vlan_info(self) -> dict[str, Any]:
         """Get VLAN specific info."""
         result: dict[str, Any] = {
             "parent": None,

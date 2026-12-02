@@ -8,7 +8,7 @@ class EthtoolFlags(IntFlag):
     COMPACT_BITSETS asks the kernel for VALUE/MASK bitmaps instead of
     per-bit list entries. List-format semantics vary per attribute (some
     bitsets flag "on" via NLA_FLAG VALUE, others enumerate only the "on"
-    bits with no VALUE flag), so _parse_bitset cannot interpret list form
+    bits with no VALUE flag), so parse_bitset cannot interpret list form
     reliably.
     """
 
