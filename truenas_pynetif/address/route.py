@@ -28,10 +28,10 @@ from truenas_pynetif.netlink._exceptions import (
     RouteDoesNotExist,
 )
 
-__all__ = ("add_route", "change_route", "delete_route", "flush_routes")
+__all__ = ("add_route", "build_route_msg", "change_route", "delete_route", "flush_routes")
 
 
-def _build_route_msg(
+def build_route_msg(
     dst: str | None,
     dst_len: int,
     gateway: str | None,
@@ -150,7 +150,7 @@ def add_route(
         NetlinkError: If the route already exists (errno 17 EEXIST)
         ValueError: If neither dst nor gateway is provided
     """
-    payload = _build_route_msg(
+    payload = build_route_msg(
         dst,
         dst_len,
         gateway,
@@ -197,7 +197,7 @@ def change_route(
     Takes the same arguments as add_route. Uses NLM_F_REPLACE so the
     route is atomically replaced if it exists, or created if it doesn't.
     """
-    payload = _build_route_msg(
+    payload = build_route_msg(
         dst,
         dst_len,
         gateway,
@@ -242,7 +242,7 @@ def delete_route(
     Raises:
         RouteDoesNotExist: If the route does not exist
     """
-    payload = _build_route_msg(
+    payload = build_route_msg(
         dst,
         dst_len,
         gateway,

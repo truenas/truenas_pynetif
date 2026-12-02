@@ -1,6 +1,6 @@
 import socket
 
-from truenas_pynetif.address._link_helpers import _create_link
+from truenas_pynetif.address._link_helpers import create_link
 from truenas_pynetif.address.constants import IFLAAttr, IFLAVlanAttr
 from truenas_pynetif.netlink import DeviceNotFound
 from truenas_pynetif.netlink._core import pack_nlattr_u16, pack_nlattr_u32
@@ -35,4 +35,4 @@ def create_vlan(
 
     info_data = pack_nlattr_u16(IFLAVlanAttr.ID, vlan_id)
     extra_attrs = pack_nlattr_u32(IFLAAttr.LINK, parent_index)
-    _create_link(sock, name, "vlan", info_data=info_data, extra_attrs=extra_attrs)
+    create_link(sock, name, "vlan", info_data=info_data, extra_attrs=extra_attrs)
