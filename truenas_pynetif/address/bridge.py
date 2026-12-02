@@ -1,15 +1,14 @@
 import socket
 
 from truenas_pynetif.address._link_helpers import (
-    add_member,
     _create_link,
+    _resolve_index,
+    add_member,
     get_members,
     rem_member,
-    _resolve_index,
     send_link_msg,
     set_link_info,
 )
-from truenas_pynetif.netlink.dataclass_types import LinkInfo
 from truenas_pynetif.address.constants import (
     IFLAAttr,
     IFLABridgeAttr,
@@ -24,6 +23,7 @@ from truenas_pynetif.netlink._core import (
     pack_nlattr_u16,
     pack_nlattr_u32,
 )
+from truenas_pynetif.netlink.dataclass_types import LinkInfo
 
 __all__ = (
     "create_bridge",

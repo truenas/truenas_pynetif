@@ -23,17 +23,13 @@ from truenas_pynetif.netlink._core import (
 __all__ = ("get_addresses", "get_link_addresses")
 
 
-def _parse_address_payload(
-    payload: bytes, ifname_cache: dict[int, str | None] | None = None
-) -> AddressInfo | None:
+def _parse_address_payload(payload: bytes, ifname_cache: dict[int, str | None] | None = None) -> AddressInfo | None:
     """Parse a NEWADDR payload into AddressInfo. Returns None if invalid."""
     if len(payload) < 8:
         return None
 
     # Parse ifaddrmsg header
-    ifa_family, ifa_prefixlen, ifa_flags, ifa_scope, ifa_index = struct.unpack_from(
-        "BBBBI", payload, 0
-    )
+    ifa_family, ifa_prefixlen, ifa_flags, ifa_scope, ifa_index = struct.unpack_from("BBBBI", payload, 0)
     # Parse attributes after ifaddrmsg (8 bytes)
     attrs = parse_attrs(payload, 8)
 
@@ -127,9 +123,7 @@ def get_link_addresses(
     sock.setsockopt(SOL_NETLINK, NetlinkSockOpt.GET_STRICT_CHK, 1)
     try:
         ifaddrmsg = struct.pack("BBBBI", AddressFamily.UNSPEC, 0, 0, 0, index)
-        msg = pack_nlmsg(
-            RTMType.GETADDR, NLMsgFlags.REQUEST | NLMsgFlags.DUMP, ifaddrmsg
-        )
+        msg = pack_nlmsg(RTMType.GETADDR, NLMsgFlags.REQUEST | NLMsgFlags.DUMP, ifaddrmsg)
         sock.send(msg)
 
         ifname_cache: dict[int, str | None] = {}

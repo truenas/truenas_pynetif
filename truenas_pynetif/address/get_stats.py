@@ -23,8 +23,8 @@ def get_link_stats(sock: socket.socket) -> dict[int, LinkStats]:
         data = parse_attrs(payload, 12).get(IFLAStatsAttr.LINK_64)
         if data is None:
             continue
-        rx_packets, tx_packets, rx_bytes, tx_bytes, rx_errors, tx_errors, rx_dropped, tx_dropped = (
-            struct.unpack_from("8Q", data)
+        rx_packets, tx_packets, rx_bytes, tx_bytes, rx_errors, tx_errors, rx_dropped, tx_dropped = struct.unpack_from(
+            "8Q", data
         )
         stats[struct.unpack_from("I", payload, 4)[0]] = LinkStats(
             rx_packets=rx_packets,

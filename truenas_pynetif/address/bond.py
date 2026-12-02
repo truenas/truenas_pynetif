@@ -2,11 +2,11 @@ import errno
 import socket
 
 from truenas_pynetif.address._link_helpers import (
-    add_member,
     _create_link,
+    _resolve_index,
+    add_member,
     get_members,
     rem_member,
-    _resolve_index,
     set_link_info,
 )
 from truenas_pynetif.address.constants import (
@@ -207,8 +207,7 @@ def set_bond_mode(
     except NetlinkError as e:
         if str(errno.ENOTEMPTY) in str(e):
             raise BondHasMembers(
-                "Cannot change bond mode while members are attached. "
-                "Remove members first with bond_rem_member()."
+                "Cannot change bond mode while members are attached. Remove members first with bond_rem_member()."
             ) from e
         raise
 
