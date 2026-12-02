@@ -1,10 +1,16 @@
 import socket
-import struct
 
-from truenas_pynetif.address._link_helpers import _create_link, _resolve_index
+from truenas_pynetif.address._link_helpers import (
+    add_member,
+    _create_link,
+    get_members,
+    rem_member,
+    _resolve_index,
+    send_link_msg,
+    set_link_info,
+)
 from truenas_pynetif.netlink.dataclass_types import LinkInfo
 from truenas_pynetif.address.constants import (
-    AddressFamily,
     IFLAAttr,
     IFLABridgeAttr,
     IFLABrPortAttr,
@@ -12,15 +18,11 @@ from truenas_pynetif.address.constants import (
     RTMType,
 )
 from truenas_pynetif.netlink._core import (
-    NLMsgFlags,
-    pack_nlattr,
     pack_nlattr_nested,
     pack_nlattr_str,
     pack_nlattr_u8,
     pack_nlattr_u16,
     pack_nlattr_u32,
-    pack_nlmsg,
-    recv_msgs,
 )
 
 __all__ = (
@@ -90,12 +92,7 @@ def get_bridge_members(
     Returns:
         Tuple of (name, index) tuples for each member interface.
     """
-    bridge_index = _resolve_index(name, index)
-    return tuple(
-        (ifname, info.index)
-        for ifname, info in links.items()
-        if info.master == bridge_index
-    )
+    return get_members(links, name, index)
 
 
 def bridge_add_member(
@@ -115,15 +112,7 @@ def bridge_add_member(
         master: Name of the bridge interface (mutually exclusive with master_index)
         master_index: Index of the bridge interface (mutually exclusive with master)
     """
-    index = _resolve_index(name, index)
-    master_index = _resolve_index(master, master_index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, 0, 0)
-    attrs = pack_nlattr_u32(IFLAAttr.MASTER, master_index)
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
-    recv_msgs(sock)
+    add_member(sock, name, index, master, master_index)
 
 
 def bridge_rem_member(
@@ -139,14 +128,7 @@ def bridge_rem_member(
         name: Name of interface to remove (mutually exclusive with index)
         index: Index of interface to remove (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, 0, 0)
-    attrs = pack_nlattr_u32(IFLAAttr.MASTER, 0)
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
-    recv_msgs(sock)
+    rem_member(sock, name, index)
 
 
 def set_bridge_learning(
@@ -165,19 +147,12 @@ def set_bridge_learning(
         index: Bridge port interface index (mutually exclusive with name)
     """
     index = _resolve_index(name, index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, 0, 0)
 
     # Bridge port attributes nested in LINKINFO/SLAVE_KIND/SLAVE_DATA
     slave_data = pack_nlattr_u8(IFLABrPortAttr.LEARNING, 1 if enable else 0)
     linkinfo = pack_nlattr_str(IFLAInfoAttr.SLAVE_KIND, "bridge")
     linkinfo += pack_nlattr_nested(IFLAInfoAttr.SLAVE_DATA, slave_data)
-    attrs = pack_nlattr_nested(IFLAAttr.LINKINFO, linkinfo)
-
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
-    recv_msgs(sock)
+    send_link_msg(sock, RTMType.NEWLINK, index, pack_nlattr_nested(IFLAAttr.LINKINFO, linkinfo))
 
 
 def set_bridge_priority(
@@ -196,18 +171,7 @@ def set_bridge_priority(
         index: Bridge interface index (mutually exclusive with name)
     """
     index = _resolve_index(name, index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, 0, 0)
-
-    info_data = pack_nlattr_u16(IFLABridgeAttr.PRIORITY, priority)
-    linkinfo = pack_nlattr_str(IFLAInfoAttr.KIND, "bridge")
-    linkinfo += pack_nlattr_nested(IFLAInfoAttr.DATA, info_data)
-    attrs = pack_nlattr_nested(IFLAAttr.LINKINFO, linkinfo)
-
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
-    recv_msgs(sock)
+    set_link_info(sock, index, "bridge", pack_nlattr_u16(IFLABridgeAttr.PRIORITY, priority))
 
 
 def set_bridge_stp(
@@ -226,15 +190,4 @@ def set_bridge_stp(
         index: Bridge interface index (mutually exclusive with name)
     """
     index = _resolve_index(name, index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, 0, 0)
-
-    info_data = pack_nlattr_u32(IFLABridgeAttr.STP_STATE, 1 if stp else 0)
-    linkinfo = pack_nlattr_str(IFLAInfoAttr.KIND, "bridge")
-    linkinfo += pack_nlattr_nested(IFLAInfoAttr.DATA, info_data)
-    attrs = pack_nlattr_nested(IFLAAttr.LINKINFO, linkinfo)
-
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
-    recv_msgs(sock)
+    set_link_info(sock, index, "bridge", pack_nlattr_u32(IFLABridgeAttr.STP_STATE, 1 if stp else 0))
