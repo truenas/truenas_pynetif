@@ -25,7 +25,7 @@ from truenas_pynetif.netlink._exceptions import (
     NetlinkError,
 )
 
-__all__ = ("add_address", "remove_address", "replace_address", "flush_addresses")
+__all__ = ("add_address", "remove_address", "replace_address", "flush_addresses", "send_address_msg")
 
 
 def _parse_address_params(
@@ -51,6 +51,47 @@ def _parse_address_params(
     return ifindex, family, addr_obj
 
 
+def send_address_msg(
+    sock: socket.socket,
+    msg_type: int,
+    nlmsg_flags: int,
+    address: str,
+    prefixlen: int,
+    name: str | None,
+    index: int | None,
+    *,
+    broadcast: str | None = None,
+    set_broadcast: bool = True,
+) -> None:
+    """Send an address request and wait for the ACK."""
+    ifindex, family, addr_obj = _parse_address_params(address, name, index)
+    addr_bytes = addr_obj.packed
+    bcast_bytes = None
+
+    if set_broadcast and isinstance(addr_obj, ipaddress.IPv4Address):
+        # Calculate broadcast if not provided
+        if broadcast is None:
+            network = ipaddress.IPv4Network(f"{address}/{prefixlen}", strict=False)
+            bcast_bytes = network.broadcast_address.packed
+        else:
+            bcast_bytes = ipaddress.IPv4Address(broadcast).packed
+
+    # Build ifaddrmsg header
+    ifaddrmsg = struct.pack("BBBBI", family, prefixlen, 0, 0, ifindex)
+
+    # Build attributes
+    attrs = b""
+    attrs += pack_nlattr(IFAAttr.LOCAL, addr_bytes)
+    attrs += pack_nlattr(IFAAttr.ADDRESS, addr_bytes)
+    if bcast_bytes:
+        attrs += pack_nlattr(IFAAttr.BROADCAST, bcast_bytes)
+
+    # Send message
+    msg = pack_nlmsg(msg_type, NLMsgFlags.REQUEST | NLMsgFlags.ACK | nlmsg_flags, ifaddrmsg + attrs)
+    sock.send(msg)
+    recv_msgs(sock)
+
+
 def add_address(
     sock: socket.socket,
     address: str,
@@ -70,38 +111,17 @@ def add_address(
         index: Interface index (mutually exclusive with name)
         broadcast: Broadcast address for IPv4 (auto-calculated if None)
     """
-    ifindex, family, addr_obj = _parse_address_params(address, name, index)
-    addr_bytes = addr_obj.packed
-
-    if isinstance(addr_obj, ipaddress.IPv4Address):
-        # Calculate broadcast if not provided
-        if broadcast is None:
-            network = ipaddress.IPv4Network(f"{address}/{prefixlen}", strict=False)
-            bcast_bytes = network.broadcast_address.packed
-        else:
-            bcast_bytes = ipaddress.IPv4Address(broadcast).packed
-    else:
-        bcast_bytes = None
-
-    # Build ifaddrmsg header
-    ifaddrmsg = struct.pack("BBBBI", family, prefixlen, 0, 0, ifindex)
-
-    # Build attributes
-    attrs = b""
-    attrs += pack_nlattr(IFAAttr.LOCAL, addr_bytes)
-    attrs += pack_nlattr(IFAAttr.ADDRESS, addr_bytes)
-    if bcast_bytes:
-        attrs += pack_nlattr(IFAAttr.BROADCAST, bcast_bytes)
-
-    # Send message
-    msg = pack_nlmsg(
-        RTMType.NEWADDR,
-        NLMsgFlags.REQUEST | NLMsgFlags.ACK | NLMsgFlags.CREATE | NLMsgFlags.EXCL,
-        ifaddrmsg + attrs,
-    )
-    sock.send(msg)
     try:
-        recv_msgs(sock)
+        send_address_msg(
+            sock,
+            RTMType.NEWADDR,
+            NLMsgFlags.CREATE | NLMsgFlags.EXCL,
+            address,
+            prefixlen,
+            name,
+            index,
+            broadcast=broadcast,
+        )
     except NetlinkError as e:
         if e.errno == errno.EEXIST:
             raise AddressAlreadyExists(address) from e
@@ -125,26 +145,8 @@ def remove_address(
         name: Interface name (mutually exclusive with index)
         index: Interface index (mutually exclusive with name)
     """
-    ifindex, family, addr_obj = _parse_address_params(address, name, index)
-    addr_bytes = addr_obj.packed
-
-    # Build ifaddrmsg header
-    ifaddrmsg = struct.pack("BBBBI", family, prefixlen, 0, 0, ifindex)
-
-    # Build attributes
-    attrs = b""
-    attrs += pack_nlattr(IFAAttr.LOCAL, addr_bytes)
-    attrs += pack_nlattr(IFAAttr.ADDRESS, addr_bytes)
-
-    # Send message
-    msg = pack_nlmsg(
-        RTMType.DELADDR,
-        NLMsgFlags.REQUEST | NLMsgFlags.ACK,
-        ifaddrmsg + attrs,
-    )
-    sock.send(msg)
     try:
-        recv_msgs(sock)
+        send_address_msg(sock, RTMType.DELADDR, 0, address, prefixlen, name, index, set_broadcast=False)
     except NetlinkError as e:
         if e.errno == errno.EADDRNOTAVAIL:
             raise AddressDoesNotExist(address) from e
@@ -175,36 +177,9 @@ def replace_address(
         index: Interface index (mutually exclusive with name)
         broadcast: Broadcast address for IPv4 (auto-calculated if None)
     """
-    ifindex, family, addr_obj = _parse_address_params(address, name, index)
-    addr_bytes = addr_obj.packed
-
-    if isinstance(addr_obj, ipaddress.IPv4Address):
-        if broadcast is None:
-            network = ipaddress.IPv4Network(f"{address}/{prefixlen}", strict=False)
-            bcast_bytes = network.broadcast_address.packed
-        else:
-            bcast_bytes = ipaddress.IPv4Address(broadcast).packed
-    else:
-        bcast_bytes = None
-
-    # Build ifaddrmsg header
-    ifaddrmsg = struct.pack("BBBBI", family, prefixlen, 0, 0, ifindex)
-
-    # Build attributes
-    attrs = b""
-    attrs += pack_nlattr(IFAAttr.LOCAL, addr_bytes)
-    attrs += pack_nlattr(IFAAttr.ADDRESS, addr_bytes)
-    if bcast_bytes:
-        attrs += pack_nlattr(IFAAttr.BROADCAST, bcast_bytes)
-
-    # Send message with REPLACE flag
-    msg = pack_nlmsg(
-        RTMType.NEWADDR,
-        NLMsgFlags.REQUEST | NLMsgFlags.ACK | NLMsgFlags.REPLACE,
-        ifaddrmsg + attrs,
+    send_address_msg(
+        sock, RTMType.NEWADDR, NLMsgFlags.REPLACE, address, prefixlen, name, index, broadcast=broadcast
     )
-    sock.send(msg)
-    recv_msgs(sock)
 
 
 def flush_addresses(

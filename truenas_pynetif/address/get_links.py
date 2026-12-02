@@ -14,10 +14,12 @@ from truenas_pynetif.address.constants import (
 from truenas_pynetif.netlink import DeviceNotFound, LinkInfo
 from truenas_pynetif.netlink._core import (
     NLMsgFlags,
+    iter_attrs,
     pack_nlattr_u32,
     pack_nlmsg,
     parse_attrs,
     recv_msgs,
+    unpack_str,
 )
 
 __all__ = ("get_links", "get_link", "link_exists")
@@ -37,9 +39,7 @@ def _parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
 
     ifname = None
     if IFLAAttr.IFNAME in attrs:
-        ifname = (
-            attrs[IFLAAttr.IFNAME].rstrip(b"\x00").decode("utf-8", errors="replace")
-        )
+        ifname = unpack_str(attrs[IFLAAttr.IFNAME])
     if not ifname:
         return None
 
@@ -95,34 +95,16 @@ def _parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
     parentdev = None
 
     if IFLAAttr.PARENT_DEV_BUS_NAME in attrs:
-        parentbus = (
-            attrs[IFLAAttr.PARENT_DEV_BUS_NAME]
-            .rstrip(b"\x00")
-            .decode("utf-8", errors="replace")
-        )
+        parentbus = unpack_str(attrs[IFLAAttr.PARENT_DEV_BUS_NAME])
     if IFLAAttr.PARENT_DEV_NAME in attrs:
-        parentdev = (
-            attrs[IFLAAttr.PARENT_DEV_NAME]
-            .rstrip(b"\x00")
-            .decode("utf-8", errors="replace")
-        )
+        parentdev = unpack_str(attrs[IFLAAttr.PARENT_DEV_NAME])
 
     # Alternate names from IFLA_PROP_LIST
     altnames: list[str] = []
     if IFLAAttr.PROP_LIST in attrs:
-        offset = 0
-        prop_data = attrs[IFLAAttr.PROP_LIST]
-        while offset + 4 <= len(prop_data):
-            nla_len, nla_type = struct.unpack_from("HH", prop_data, offset)
-            if nla_len < 4:
-                break
-            nla_type_base = nla_type & 0x7FFF
-            if nla_type_base == IFLAAttr.ALT_IFNAME:
-                attr_data = prop_data[offset+4:offset+nla_len]
-                altnames.append(
-                    attr_data.rstrip(b"\x00").decode("utf-8", errors="replace")
-                )
-            offset += (nla_len + 3) & ~3
+        for attr_type, attr_data in iter_attrs(attrs[IFLAAttr.PROP_LIST]):
+            if attr_type == IFLAAttr.ALT_IFNAME:
+                altnames.append(unpack_str(attr_data))
 
     # Parse IFLA_LINKINFO for bond/bridge/vlan details
     kind = None
@@ -139,11 +121,7 @@ def _parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
     if IFLAAttr.LINKINFO in attrs:
         linkinfo_attrs = parse_attrs(attrs[IFLAAttr.LINKINFO])
         if IFLAInfoAttr.KIND in linkinfo_attrs:
-            kind = (
-                linkinfo_attrs[IFLAInfoAttr.KIND]
-                .rstrip(b"\x00")
-                .decode("utf-8", errors="replace")
-            )
+            kind = unpack_str(linkinfo_attrs[IFLAInfoAttr.KIND])
 
         if IFLAInfoAttr.DATA in linkinfo_attrs:
             info_data = parse_attrs(linkinfo_attrs[IFLAInfoAttr.DATA])
