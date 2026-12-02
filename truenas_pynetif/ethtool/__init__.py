@@ -17,7 +17,7 @@ from truenas_pynetif.ethtool.netlink import (
     OperationNotSupported,
 )
 
-__all__ = [
+__all__ = (
     "DeviceNotFound",
     "Duplex",
     "EthtoolNetlink",
@@ -33,4 +33,4 @@ __all__ = [
     "Transceiver",
     "close_ethtool",
     "get_ethtool",
-]
+)

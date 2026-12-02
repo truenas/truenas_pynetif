@@ -3,4 +3,4 @@
 # the contents to change
 CLONED_PREFIXES = ("br", "vlan", "bond")
 
-__all__ = ["CLONED_PREFIXES"]
+__all__ = ("CLONED_PREFIXES",)

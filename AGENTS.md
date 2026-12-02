@@ -17,6 +17,8 @@ Read `README.md` first. It gives the packages, the usage and the check commands.
   Get the values from the kernel headers. Do not rely on memory.
 - Put the result dataclasses in `netlink/dataclass_types.py`. Make them frozen, slotted and
   keyword-only.
+- Make each global container immutable. Use `MappingProxyType`, `tuple` or `frozenset`.
+  A global string or number is fine.
 - Do not start a function name with an underscore.
 - Add a function to `__all__` when other modules or programs import it.
 - Use absolute imports, also in the same package. Do not use relative imports.
