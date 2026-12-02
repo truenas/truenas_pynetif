@@ -2,11 +2,11 @@ import errno
 import socket
 
 from truenas_pynetif.address._link_helpers import (
-    _create_link,
-    _resolve_index,
     add_member,
+    create_link,
     get_members,
     rem_member,
+    resolve_index,
     set_link_info,
 )
 from truenas_pynetif.address.constants import (
@@ -85,7 +85,7 @@ def create_bond(
     if miimon is not None:
         info_data += pack_nlattr_u32(IFLABondAttr.MIIMON, miimon)
 
-    _create_link(sock, name, "bond", info_data=info_data)
+    create_link(sock, name, "bond", info_data=info_data)
 
     # Add members after bond is created
     if members or members_index:
@@ -119,8 +119,8 @@ def set_bond_primary(
         name: Bond interface name (mutually exclusive with index)
         index: Bond interface index (mutually exclusive with name)
     """
-    bond_index = _resolve_index(name, index)
-    primary_index = _resolve_index(primary, primary_index)
+    bond_index = resolve_index(name, index)
+    primary_index = resolve_index(primary, primary_index)
     set_link_info(sock, bond_index, "bond", pack_nlattr_u32(IFLABondAttr.PRIMARY, primary_index))
 
 
@@ -201,7 +201,7 @@ def set_bond_mode(
     Raises:
         BondHasMembers: If the bond has members attached.
     """
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     try:
         set_link_info(sock, index, "bond", pack_nlattr_u8(IFLABondAttr.MODE, mode))
     except NetlinkError as e:
@@ -227,7 +227,7 @@ def set_bond_miimon(
         name: Bond interface name (mutually exclusive with index)
         index: Bond interface index (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     set_link_info(sock, index, "bond", pack_nlattr_u32(IFLABondAttr.MIIMON, miimon))
 
 
@@ -246,7 +246,7 @@ def set_bond_xmit_hash_policy(
         name: Bond interface name (mutually exclusive with index)
         index: Bond interface index (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     set_link_info(sock, index, "bond", pack_nlattr_u8(IFLABondAttr.XMIT_HASH_POLICY, xmit_hash_policy))
 
 
@@ -265,5 +265,5 @@ def set_lacpdu_rate(
         name: Bond interface name (mutually exclusive with index)
         index: Bond interface index (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     set_link_info(sock, index, "bond", pack_nlattr_u8(IFLABondAttr.AD_LACP_RATE, lacpdu_rate))

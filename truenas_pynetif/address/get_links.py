@@ -23,10 +23,10 @@ from truenas_pynetif.netlink._core import (
     unpack_u32,
 )
 
-__all__ = ("get_links", "get_link", "link_exists")
+__all__ = ("get_links", "get_link", "link_exists", "parse_link_payload")
 
 
-def _parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
+def parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
     """Parse a NEWLINK payload into (ifname, LinkInfo). Returns None if invalid."""
     if len(payload) < 16:
         return None
@@ -206,7 +206,7 @@ def get_links(sock: socket.socket) -> dict[str, LinkInfo]:
     for msg_type, payload in recv_msgs(sock):
         if msg_type != RTMType.NEWLINK:
             continue
-        if result := _parse_link_payload(payload):
+        if result := parse_link_payload(payload):
             ifname, link_info = result
             links[ifname] = link_info
 
@@ -228,7 +228,7 @@ def get_link(sock: socket.socket, name: str) -> LinkInfo:
     for msg_type, payload in recv_msgs(sock):
         if msg_type != RTMType.NEWLINK:
             continue
-        if result := _parse_link_payload(payload):
+        if result := parse_link_payload(payload):
             return result[1]
 
     raise DeviceNotFound(f"No such device: {name}")

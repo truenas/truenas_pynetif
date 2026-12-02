@@ -1,11 +1,11 @@
 import socket
 
 from truenas_pynetif.address._link_helpers import (
-    _create_link,
-    _resolve_index,
     add_member,
+    create_link,
     get_members,
     rem_member,
+    resolve_index,
     send_link_msg,
     set_link_info,
 )
@@ -64,7 +64,7 @@ def create_bridge(
     if priority is not None:
         info_data += pack_nlattr_u16(IFLABridgeAttr.PRIORITY, priority)
 
-    _create_link(sock, name, "bridge", info_data=info_data)
+    create_link(sock, name, "bridge", info_data=info_data)
 
     if members or members_index:
         bridge_index = socket.if_nametoindex(name)
@@ -146,7 +146,7 @@ def set_bridge_learning(
         name: Bridge port interface name (mutually exclusive with index)
         index: Bridge port interface index (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
 
     # Bridge port attributes nested in LINKINFO/SLAVE_KIND/SLAVE_DATA
     slave_data = pack_nlattr_u8(IFLABrPortAttr.LEARNING, 1 if enable else 0)
@@ -170,7 +170,7 @@ def set_bridge_priority(
         name: Bridge interface name (mutually exclusive with index)
         index: Bridge interface index (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     set_link_info(sock, index, "bridge", pack_nlattr_u16(IFLABridgeAttr.PRIORITY, priority))
 
 
@@ -189,5 +189,5 @@ def set_bridge_stp(
         name: Bridge interface name (mutually exclusive with index)
         index: Bridge interface index (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     set_link_info(sock, index, "bridge", pack_nlattr_u32(IFLABridgeAttr.STP_STATE, 1 if stp else 0))

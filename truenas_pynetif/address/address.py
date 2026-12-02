@@ -5,7 +5,7 @@ import ipaddress
 import socket
 import struct
 
-from truenas_pynetif.address._link_helpers import _resolve_index
+from truenas_pynetif.address._link_helpers import resolve_index
 from truenas_pynetif.address.constants import (
     AddressFamily,
     IFAAttr,
@@ -25,10 +25,17 @@ from truenas_pynetif.netlink._exceptions import (
     NetlinkError,
 )
 
-__all__ = ("add_address", "remove_address", "replace_address", "flush_addresses", "send_address_msg")
+__all__ = (
+    "add_address",
+    "remove_address",
+    "replace_address",
+    "flush_addresses",
+    "send_address_msg",
+    "parse_address_params",
+)
 
 
-def _parse_address_params(
+def parse_address_params(
     address: str, name: str | None, index: int | None
 ) -> tuple[int, int, ipaddress.IPv4Address | ipaddress.IPv6Address]:
     """Parse and validate address parameters.
@@ -36,7 +43,7 @@ def _parse_address_params(
     Returns:
         Tuple of (interface_index, address_family, address_object)
     """
-    ifindex = _resolve_index(name, index)
+    ifindex = resolve_index(name, index)
 
     try:
         addr_obj = ipaddress.ip_address(address)
@@ -64,7 +71,7 @@ def send_address_msg(
     set_broadcast: bool = True,
 ) -> None:
     """Send an address request and wait for the ACK."""
-    ifindex, family, addr_obj = _parse_address_params(address, name, index)
+    ifindex, family, addr_obj = parse_address_params(address, name, index)
     addr_bytes = addr_obj.packed
     bcast_bytes = None
 
@@ -197,7 +204,7 @@ def flush_addresses(
         family: Optional address family to filter (AddressFamily.INET or AddressFamily.INET6)
         scope: Routing scope to filter (default: RTScope.UNIVERSE for global addresses, use RTScope.ALL for all scopes)
     """
-    ifindex = _resolve_index(name, index)
+    ifindex = resolve_index(name, index)
 
     # Get all addresses for the interface
     addresses = get_link_addresses(sock, index=ifindex)
