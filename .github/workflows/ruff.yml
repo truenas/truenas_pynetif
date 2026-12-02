@@ -12,6 +12,10 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+    - name: Check that each Python file has 500 lines or fewer
+      run: |
+        git ls-files -z '*.py' | xargs -0 -r wc -l |
+          awk '$2 != "total" && $1 > 500 { print "Too many lines:", $2, $1; bad = 1 } END { exit bad }'
     - uses: astral-sh/ruff-action@v3
       with:
         src: truenas_pynetif

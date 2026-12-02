@@ -1,31 +1,25 @@
-from contextvars import ContextVar
 from dataclasses import dataclass, field
 import socket
 import struct
-import threading
 from types import MappingProxyType
-from typing import Iterable, Literal, Self, TypedDict
+from typing import Literal, Self, TypedDict
 
+from truenas_pynetif.ethtool.attrs import make_header, pack_compact_bitset, parse_bitset, parse_stringsets
 from truenas_pynetif.ethtool.constants import (
     PORT_TYPE_NAMES,
+    RX_FLOW_HASH_SPEC_BITS,
     CtrlAttr,
     CtrlCmd,
     Duplex,
     EthSS,
-    EthtoolABitset,
-    EthtoolABitsetBit,
-    EthtoolABitsetBits,
     EthtoolAFeatures,
     EthtoolAFec,
     EthtoolAFlow,
-    EthtoolAHeader,
     EthtoolALinkinfo,
     EthtoolALinkmodes,
     EthtoolALinkstate,
     EthtoolAPrivflags,
     EthtoolARss,
-    EthtoolAString,
-    EthtoolAStrings,
     EthtoolAStringset,
     EthtoolAStringsets,
     EthtoolAStrset,
@@ -33,14 +27,12 @@ from truenas_pynetif.ethtool.constants import (
     EthtoolMsg,
     FecMode,
     PortType,
-    RxHashField,
     Transceiver,
 )
 from truenas_pynetif.netlink import DeviceNotFound, NetlinkError, OperationNotSupported
 from truenas_pynetif.netlink._core import (
     GENL_ID_CTRL,
     NETLINK_GENERIC,
-    iter_attrs,
     pack_genlmsg,
     pack_nlattr,
     pack_nlattr_nested,
@@ -48,11 +40,10 @@ from truenas_pynetif.netlink._core import (
     pack_nlattr_u32,
     parse_attrs,
     recv_msgs,
-    unpack_str,
     unpack_u32,
 )
 
-__all__ = [
+__all__ = (
     "DeviceNotFound",
     "EthtoolNetlink",
     "FeaturesInfo",
@@ -61,10 +52,7 @@ __all__ = [
     "LinkModesInfo",
     "NetlinkError",
     "OperationNotSupported",
-    "close_ethtool",
-    "ensure_global_caches",
-    "get_ethtool",
-]
+)
 
 
 FecModeName = Literal["AUTO", "OFF", "RS", "BASER", "LLRS"]
@@ -94,12 +82,6 @@ class FeaturesInfo(TypedDict):
     enabled: list[str]
     disabled: list[str]
     supported: list[str]
-
-
-_link_mode_names: MappingProxyType[int, str] | None = None
-_feature_names: MappingProxyType[int, str] | None = None
-_cache_init_lock = threading.Lock()
-_ethtool_ctx: ContextVar["EthtoolNetlink | None"] = ContextVar("ethtool", default=None)
 
 
 @dataclass(slots=True)
@@ -166,65 +148,9 @@ class EthtoolNetlink:
                 return family_id
         raise NetlinkError(f"Could not resolve family: {name}")
 
-    def make_header(self, ifname: str, flags: int = 0) -> bytes:
-        name_attr = pack_nlattr_str(EthtoolAHeader.DEV_NAME, ifname)
-        if flags:
-            name_attr += pack_nlattr_u32(EthtoolAHeader.FLAGS, flags)
-        return pack_nlattr_nested(EthtoolAHeader.HEADER, name_attr)
-
-    def pack_compact_bitset(self, value_bits: Iterable[int], mask_bits: Iterable[int], size: int) -> bytes:
-        byte_count = ((size + 31) // 32) * 4  # kernel requires u32-word-aligned VALUE/MASK
-        value_bytes = bytearray(byte_count)
-        mask_bytes = bytearray(byte_count)
-        for bit in value_bits:
-            value_bytes[bit // 8] |= 1 << (bit % 8)
-        for bit in mask_bits:
-            mask_bytes[bit // 8] |= 1 << (bit % 8)
-        result = pack_nlattr_u32(EthtoolABitset.SIZE, size)
-        result += pack_nlattr(EthtoolABitset.VALUE, bytes(value_bytes))
-        result += pack_nlattr(EthtoolABitset.MASK, bytes(mask_bytes))
-        return result
-
-    def parse_bitset(self, data: bytes) -> tuple[int, set[int], set[int]]:
-        attrs = parse_attrs(data)
-        size = 0
-        if EthtoolABitset.SIZE in attrs:
-            size = unpack_u32(attrs[EthtoolABitset.SIZE])
-        value_bits: set[int] = set()
-        mask_bits: set[int] = set()
-        if EthtoolABitset.VALUE in attrs:
-            value_data = attrs[EthtoolABitset.VALUE]
-            for byte_idx, byte_val in enumerate(value_data):
-                for bit in range(8):
-                    if byte_val & (1 << bit):
-                        value_bits.add(byte_idx * 8 + bit)
-        if EthtoolABitset.MASK in attrs:
-            mask_data = attrs[EthtoolABitset.MASK]
-            for byte_idx, byte_val in enumerate(mask_data):
-                for bit in range(8):
-                    if byte_val & (1 << bit):
-                        mask_bits.add(byte_idx * 8 + bit)
-        if EthtoolABitset.BITS in attrs:
-            for attr_type, bit_data in iter_attrs(attrs[EthtoolABitset.BITS]):
-                if attr_type == EthtoolABitsetBits.BIT:
-                    bit_attrs = parse_attrs(bit_data)
-                    bit_index = None
-                    bit_value = True
-                    if EthtoolABitsetBit.INDEX in bit_attrs:
-                        bit_index = unpack_u32(bit_attrs[EthtoolABitsetBit.INDEX])
-                    if EthtoolABitsetBit.VALUE in bit_attrs:
-                        val_data = bit_attrs[EthtoolABitsetBit.VALUE]
-                        if len(val_data) > 0:
-                            bit_value = val_data[0] != 0
-                    if bit_index is not None and bit_value:
-                        value_bits.add(bit_index)
-                    if bit_index is not None:
-                        mask_bits.add(bit_index)
-        return size, value_bits, mask_bits
-
     def get_link_modes(self, ifname: str) -> LinkModesInfo:
         link_mode_names = self.get_link_mode_names()
-        header = self.make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
+        header = make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
         result: LinkModesInfo = {
             "speed": None,
             "duplex": "Unknown",
@@ -247,7 +173,7 @@ class EthtoolNetlink:
             if EthtoolALinkmodes.OURS in attrs:
                 # OURS is packed val=advertising, mask=supported. Take
                 # mask_bits for the "supported" list.
-                _, _, mask_bits = self.parse_bitset(attrs[EthtoolALinkmodes.OURS])
+                _, _, mask_bits = parse_bitset(attrs[EthtoolALinkmodes.OURS])
                 modes = []
                 for bit in sorted(mask_bits):
                     if bit in link_mode_names:
@@ -256,7 +182,7 @@ class EthtoolNetlink:
         return result
 
     def get_link_info(self, ifname: str) -> LinkInfo:
-        header = self.make_header(ifname)
+        header = make_header(ifname)
         result: LinkInfo = {
             "port": "Unknown",
             "port_num": 0,
@@ -288,7 +214,7 @@ class EthtoolNetlink:
         Returns "AUTO" only when auto-selection is enabled but no active mode is
         reported (e.g. link is down). Falls back to the configured mode otherwise.
         """
-        header = self.make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
+        header = make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
         try:
             self.send_request(EthtoolMsg.FEC_GET, header)
         except OSError:
@@ -309,7 +235,7 @@ class EthtoolNetlink:
                     pass
             if EthtoolAFec.MODES in attrs:
                 # MODES is the configured FEC — used as fallback when link is down
-                _, modes_bits, _ = self.parse_bitset(attrs[EthtoolAFec.MODES])
+                _, modes_bits, _ = parse_bitset(attrs[EthtoolAFec.MODES])
                 for bit in sorted(modes_bits):
                     try:
                         configured_fec = FecMode(bit).name  # type: ignore[assignment]
@@ -331,7 +257,7 @@ class EthtoolNetlink:
 
         mode must be one of: "AUTO", "OFF", "RS", "BASER", "LLRS"
         """
-        header = self.make_header(ifname)
+        header = make_header(ifname)
 
         if mode == "AUTO":
             fec_auto = pack_nlattr(EthtoolAFec.AUTO, struct.pack("B", 1))
@@ -344,7 +270,7 @@ class EthtoolNetlink:
 
             all_fec_bits = [m.value for m in FecMode]
             bitset_size = max(all_fec_bits) + 1
-            bitset = self.pack_compact_bitset([fec_mode.value], all_fec_bits, bitset_size)
+            bitset = pack_compact_bitset([fec_mode.value], all_fec_bits, bitset_size)
             modes = pack_nlattr_nested(EthtoolAFec.MODES, bitset)
             fec_auto = pack_nlattr(EthtoolAFec.AUTO, struct.pack("B", 0))
             attrs = header + modes + fec_auto
@@ -359,7 +285,7 @@ class EthtoolNetlink:
         Note: the MODES bitset reflects what the driver has configured (fec.fec),
         not necessarily the full set of hardware-capable modes.
         """
-        header = self.make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
+        header = make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
         try:
             self.send_request(EthtoolMsg.FEC_GET, header)
         except OSError:
@@ -371,7 +297,7 @@ class EthtoolNetlink:
                 if EthtoolAFec.AUTO in attrs and attrs[EthtoolAFec.AUTO][0] != 0:
                     modes.append("AUTO")
                 if EthtoolAFec.MODES in attrs:
-                    _, value_bits, _ = self.parse_bitset(attrs[EthtoolAFec.MODES])
+                    _, value_bits, _ = parse_bitset(attrs[EthtoolAFec.MODES])
                     for bit in sorted(value_bits):
                         try:
                             modes.append(FecMode(bit).name)  # type: ignore[arg-type]
@@ -384,7 +310,7 @@ class EthtoolNetlink:
         return modes
 
     def get_link_state(self, ifname: str) -> bool:
-        header = self.make_header(ifname)
+        header = make_header(ifname)
         for attrs in self.request(EthtoolMsg.LINKSTATE_GET, header):
             if EthtoolALinkstate.LINK in attrs:
                 return attrs[EthtoolALinkstate.LINK][0] == 1
@@ -394,11 +320,11 @@ class EthtoolNetlink:
         stringset_id = pack_nlattr_u32(EthtoolAStringset.ID, string_set_id)
         stringset = pack_nlattr_nested(EthtoolAStringsets.STRINGSET, stringset_id)
         stringsets = pack_nlattr_nested(EthtoolAStrset.STRINGSETS, stringset)
-        header = self.make_header(ifname)
+        header = make_header(ifname)
         names: dict[int, str] = {}
         for attrs in self.request(EthtoolMsg.STRSET_GET, header + stringsets):
             if EthtoolAStrset.STRINGSETS in attrs:
-                self.parse_stringsets(attrs[EthtoolAStrset.STRINGSETS], names)
+                parse_stringsets(attrs[EthtoolAStrset.STRINGSETS], names)
         return names
 
     def get_feature_names(self) -> dict[int, str] | MappingProxyType[int, str]:
@@ -413,39 +339,20 @@ class EthtoolNetlink:
         self._link_mode_names = self.query_string_set(EthSS.LINK_MODES)
         return self._link_mode_names
 
-    def parse_stringsets(self, data: bytes, names: dict[int, str]) -> None:
-        for attr_type, attr_data in iter_attrs(data):
-            if attr_type == EthtoolAStringsets.STRINGSET:
-                self.parse_stringset(attr_data, names)
-
-    def parse_stringset(self, data: bytes, names: dict[int, str]) -> None:
-        attrs = parse_attrs(data)
-        if EthtoolAStringset.STRINGS in attrs:
-            self.parse_strings(attrs[EthtoolAStringset.STRINGS], names)
-
-    def parse_strings(self, data: bytes, names: dict[int, str]) -> None:
-        for attr_type, attr_data in iter_attrs(data):
-            if attr_type == EthtoolAStrings.STRING:
-                string_attrs = parse_attrs(attr_data)
-                if EthtoolAString.INDEX in string_attrs and EthtoolAString.VALUE in string_attrs:
-                    idx = unpack_u32(string_attrs[EthtoolAString.INDEX])
-                    val = unpack_str(string_attrs[EthtoolAString.VALUE])
-                    names[idx] = val
-
     def get_features(self, ifname: str) -> FeaturesInfo:
         feature_names = self.get_feature_names()
-        header = self.make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
+        header = make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
         result: FeaturesInfo = {"enabled": [], "disabled": [], "supported": []}
         hw_bits: set[int] = set()
         active_bits: set[int] = set()
         nochange_bits: set[int] = set()
         for attrs in self.request(EthtoolMsg.FEATURES_GET, header):
             if EthtoolAFeatures.HW in attrs:
-                _, hw_bits, _ = self.parse_bitset(attrs[EthtoolAFeatures.HW])
+                _, hw_bits, _ = parse_bitset(attrs[EthtoolAFeatures.HW])
             if EthtoolAFeatures.ACTIVE in attrs:
-                _, active_bits, _ = self.parse_bitset(attrs[EthtoolAFeatures.ACTIVE])
+                _, active_bits, _ = parse_bitset(attrs[EthtoolAFeatures.ACTIVE])
             if EthtoolAFeatures.NOCHANGE in attrs:
-                _, nochange_bits, _ = self.parse_bitset(attrs[EthtoolAFeatures.NOCHANGE])
+                _, nochange_bits, _ = parse_bitset(attrs[EthtoolAFeatures.NOCHANGE])
         for idx in hw_bits:
             name = feature_names.get(idx, f"feature-{idx}")
             if idx not in nochange_bits:
@@ -469,7 +376,7 @@ class EthtoolNetlink:
         if not names:
             return {}
 
-        header = self.make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
+        header = make_header(ifname, flags=EthtoolFlags.COMPACT_BITSETS)
         try:
             self.send_request(EthtoolMsg.PRIVFLAGS_GET, header)
         except OSError:
@@ -480,7 +387,7 @@ class EthtoolNetlink:
         try:
             for attrs in self.recv_attrs():
                 if EthtoolAPrivflags.FLAGS in attrs:
-                    _, enabled_bits, mask_bits = self.parse_bitset(attrs[EthtoolAPrivflags.FLAGS])
+                    _, enabled_bits, mask_bits = parse_bitset(attrs[EthtoolAPrivflags.FLAGS])
         except (DeviceNotFound, OperationNotSupported):
             return {}
 
@@ -516,9 +423,9 @@ class EthtoolNetlink:
                 value_bits.append(idx)
 
         bitset_size = max(name_to_idx.values()) + 1 if name_to_idx else 0
-        bitset = self.pack_compact_bitset(value_bits, mask_bits, bitset_size)
+        bitset = pack_compact_bitset(value_bits, mask_bits, bitset_size)
         flags_attr = pack_nlattr_nested(EthtoolAPrivflags.FLAGS, bitset)
-        header = self.make_header(ifname)
+        header = make_header(ifname)
         self.request(EthtoolMsg.PRIVFLAGS_SET, header + flags_attr)
 
     def set_rx_flow_hash(self, ifname: str, flow_type: str, hash_spec: str) -> None:
@@ -535,98 +442,17 @@ class EthtoolNetlink:
         NetlinkError if the kernel rejects the request (e.g. EOPNOTSUPP on
         drivers that don't implement `set_rxfh_fields`).
         """
-        flow_attr = _RX_FLOW_TYPE_BY_NAME.get(flow_type)
-        if flow_attr is None:
+        try:
+            flow_attr = EthtoolAFlow[flow_type.upper().replace("-", "_")]
+        except KeyError:
             raise ValueError(f"unknown rx-flow-hash flow_type {flow_type!r}")
         mask = 0
         for ch in hash_spec:
-            bit = _RX_FLOW_HASH_SPEC_BITS.get(ch)
+            bit = RX_FLOW_HASH_SPEC_BITS.get(ch)
             if bit is None:
                 raise ValueError(f"unknown rx-flow-hash spec character {ch!r}")
             mask |= int(bit)
 
-        header = self.make_header(ifname)
+        header = make_header(ifname)
         flow_hash_nest = pack_nlattr_nested(EthtoolARss.FLOW_HASH, pack_nlattr_u32(int(flow_attr), mask))
         self.request(EthtoolMsg.RSS_SET, header + flow_hash_nest)
-
-
-# `ethtool -N` hash-spec letter codes → RXH_* bit.
-_RX_FLOW_HASH_SPEC_BITS: dict[str, RxHashField] = {
-    "s": RxHashField.IP_SRC,
-    "d": RxHashField.IP_DST,
-    "f": RxHashField.L4_B_0_1,
-    "n": RxHashField.L4_B_2_3,
-    "v": RxHashField.VLAN,
-    "t": RxHashField.L3_PROTO,
-    "m": RxHashField.L2DA,
-    "r": RxHashField.IP6_FL,
-}
-
-
-_RX_FLOW_TYPE_BY_NAME: dict[str, EthtoolAFlow] = {
-    "ether": EthtoolAFlow.ETHER,
-    "ip4": EthtoolAFlow.IP4,
-    "ip6": EthtoolAFlow.IP6,
-    "tcp4": EthtoolAFlow.TCP4,
-    "tcp6": EthtoolAFlow.TCP6,
-    "udp4": EthtoolAFlow.UDP4,
-    "udp6": EthtoolAFlow.UDP6,
-    "sctp4": EthtoolAFlow.SCTP4,
-    "sctp6": EthtoolAFlow.SCTP6,
-    "ah4": EthtoolAFlow.AH4,
-    "ah6": EthtoolAFlow.AH6,
-    "esp4": EthtoolAFlow.ESP4,
-    "esp6": EthtoolAFlow.ESP6,
-    "ah-esp4": EthtoolAFlow.AH_ESP4,
-    "ah-esp6": EthtoolAFlow.AH_ESP6,
-}
-
-
-def ensure_global_caches() -> tuple[MappingProxyType[int, str], MappingProxyType[int, str]]:
-    global _link_mode_names, _feature_names
-    if _link_mode_names is not None and _feature_names is not None:
-        return _link_mode_names, _feature_names
-    with _cache_init_lock:
-        if _link_mode_names is not None and _feature_names is not None:
-            return _link_mode_names, _feature_names
-        with EthtoolNetlink() as eth:
-            _link_mode_names = MappingProxyType(eth.query_string_set(EthSS.LINK_MODES))
-            _feature_names = MappingProxyType(eth.query_string_set(EthSS.FEATURES))
-        return _link_mode_names, _feature_names
-
-
-def get_ethtool() -> EthtoolNetlink:
-    eth = _ethtool_ctx.get()
-    needs_reconnect = False
-    if eth is None:
-        needs_reconnect = True
-    elif eth._sock is None:
-        needs_reconnect = True
-    else:
-        try:
-            if eth._sock.fileno() == -1:
-                needs_reconnect = True
-        except OSError:
-            needs_reconnect = True
-    if needs_reconnect:
-        if eth is not None:
-            try:
-                eth.close()
-            except OSError:
-                pass
-        link_modes, features = ensure_global_caches()
-        eth = EthtoolNetlink()
-        eth.connect()
-        eth._link_mode_names = link_modes
-        eth._feature_names = features
-        _ethtool_ctx.set(eth)
-    if eth is None:
-        raise NetlinkError("Socket not available")
-    return eth
-
-
-def close_ethtool() -> None:
-    eth = _ethtool_ctx.get()
-    if eth is not None:
-        eth.close()
-        _ethtool_ctx.set(None)

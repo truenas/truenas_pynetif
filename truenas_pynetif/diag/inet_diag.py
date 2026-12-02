@@ -27,7 +27,7 @@ __all__ = (
 IPPROTO_TCP = 6
 
 # inet_diag_msg fixed header size (before NLA attributes)
-_INET_DIAG_MSG_SIZE = 72
+INET_DIAG_MSG_SIZE = 72
 
 
 def netlink_diag() -> AbstractContextManager[socket.socket]:
@@ -50,7 +50,7 @@ def build_inet_diag_req(
 
 
 def parse_inet_diag_msg(family: int, payload: bytes) -> InetDiagSockInfo | None:
-    if len(payload) < _INET_DIAG_MSG_SIZE:
+    if len(payload) < INET_DIAG_MSG_SIZE:
         return None
 
     state = payload[1]

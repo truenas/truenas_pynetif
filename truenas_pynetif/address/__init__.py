@@ -27,7 +27,7 @@ from truenas_pynetif.address.netlink import (
     netlink_route,
 )
 
-__all__ = [
+__all__ = (
     "AddressFamily",
     "AddressInfo",
     "DeviceNotFound",
@@ -54,4 +54,4 @@ __all__ = [
     "get_rules",
     "link_exists",
     "netlink_route",
-]
+)

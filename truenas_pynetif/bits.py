@@ -2,7 +2,7 @@ from enum import IntEnum
 
 from truenas_pynetif.address.constants import IFFlags as InterfaceFlags
 
-__all__ = ["InterfaceFlags", "InterfaceLinkState", "NeighborDiscoveryFlags"]
+__all__ = ("InterfaceFlags", "InterfaceLinkState", "NeighborDiscoveryFlags")
 
 
 class InterfaceLinkState(IntEnum):

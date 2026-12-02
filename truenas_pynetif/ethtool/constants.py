@@ -211,3 +211,18 @@ class FecMode(IntEnum):
     RS = 50  # ETHTOOL_LINK_MODE_FEC_RS_BIT
     BASER = 51  # ETHTOOL_LINK_MODE_FEC_BASER_BIT
     LLRS = 74  # ETHTOOL_LINK_MODE_FEC_LLRS_BIT
+
+
+# `ethtool -N` hash-spec letter codes → RXH_* bit.
+RX_FLOW_HASH_SPEC_BITS: MappingProxyType[str, RxHashField] = MappingProxyType(
+    {
+        "s": RxHashField.IP_SRC,
+        "d": RxHashField.IP_DST,
+        "f": RxHashField.L4_B_0_1,
+        "n": RxHashField.L4_B_2_3,
+        "v": RxHashField.VLAN,
+        "t": RxHashField.L3_PROTO,
+        "m": RxHashField.L2DA,
+        "r": RxHashField.IP6_FL,
+    }
+)
