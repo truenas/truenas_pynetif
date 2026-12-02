@@ -8,13 +8,13 @@ from truenas_pynetif.ethtool.attrs import make_header, pack_compact_bitset, pars
 from truenas_pynetif.ethtool.constants import (
     PORT_TYPE_NAMES,
     RX_FLOW_HASH_SPEC_BITS,
-    RX_FLOW_TYPE_BY_NAME,
     CtrlAttr,
     CtrlCmd,
     Duplex,
     EthSS,
     EthtoolAFeatures,
     EthtoolAFec,
+    EthtoolAFlow,
     EthtoolALinkinfo,
     EthtoolALinkmodes,
     EthtoolALinkstate,
@@ -442,8 +442,9 @@ class EthtoolNetlink:
         NetlinkError if the kernel rejects the request (e.g. EOPNOTSUPP on
         drivers that don't implement `set_rxfh_fields`).
         """
-        flow_attr = RX_FLOW_TYPE_BY_NAME.get(flow_type)
-        if flow_attr is None:
+        try:
+            flow_attr = EthtoolAFlow[flow_type.upper().replace("-", "_")]
+        except KeyError:
             raise ValueError(f"unknown rx-flow-hash flow_type {flow_type!r}")
         mask = 0
         for ch in hash_spec:

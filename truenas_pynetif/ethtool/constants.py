@@ -226,24 +226,3 @@ RX_FLOW_HASH_SPEC_BITS: MappingProxyType[str, RxHashField] = MappingProxyType(
         "r": RxHashField.IP6_FL,
     }
 )
-
-
-RX_FLOW_TYPE_BY_NAME: MappingProxyType[str, EthtoolAFlow] = MappingProxyType(
-    {
-        "ether": EthtoolAFlow.ETHER,
-        "ip4": EthtoolAFlow.IP4,
-        "ip6": EthtoolAFlow.IP6,
-        "tcp4": EthtoolAFlow.TCP4,
-        "tcp6": EthtoolAFlow.TCP6,
-        "udp4": EthtoolAFlow.UDP4,
-        "udp6": EthtoolAFlow.UDP6,
-        "sctp4": EthtoolAFlow.SCTP4,
-        "sctp6": EthtoolAFlow.SCTP6,
-        "ah4": EthtoolAFlow.AH4,
-        "ah6": EthtoolAFlow.AH6,
-        "esp4": EthtoolAFlow.ESP4,
-        "esp6": EthtoolAFlow.ESP6,
-        "ah-esp4": EthtoolAFlow.AH_ESP4,
-        "ah-esp6": EthtoolAFlow.AH_ESP6,
-    }
-)
