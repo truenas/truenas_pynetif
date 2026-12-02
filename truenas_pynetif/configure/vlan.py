@@ -4,9 +4,9 @@ from dataclasses import dataclass
 import errno
 import socket
 
-from truenas_pynetif.address.vlan import create_vlan
 from truenas_pynetif.address.get_links import get_link, get_links
-from truenas_pynetif.address.link import delete_link, set_link_up, set_link_mtu
+from truenas_pynetif.address.link import delete_link, set_link_mtu, set_link_up
+from truenas_pynetif.address.vlan import create_vlan
 from truenas_pynetif.netlink import (
     DeviceNotFound,
     LinkInfo,

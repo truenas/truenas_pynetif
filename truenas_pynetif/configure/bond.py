@@ -7,6 +7,9 @@ import socket
 from typing import Literal
 
 from truenas_pynetif.address.bond import (
+    BondLacpRate,
+    BondMode,
+    BondXmitHashPolicy,
     bond_add_member,
     bond_rem_member,
     create_bond,
@@ -16,9 +19,6 @@ from truenas_pynetif.address.bond import (
     set_bond_primary,
     set_bond_xmit_hash_policy,
     set_lacpdu_rate,
-    BondLacpRate,
-    BondMode,
-    BondXmitHashPolicy,
 )
 from truenas_pynetif.address.get_links import get_link, get_links
 from truenas_pynetif.address.link import (
@@ -96,15 +96,9 @@ def configure_bond(
     needs_down = False
     if link.bond_mode != target_mode:
         needs_down = True
-    if (
-        config.xmit_hash_policy is not None
-        and link.bond_xmit_hash_policy != config.xmit_hash_policy.value
-    ):
+    if config.xmit_hash_policy is not None and link.bond_xmit_hash_policy != config.xmit_hash_policy.value:
         needs_down = True
-    if (
-        config.lacpdu_rate is not None
-        and link.bond_lacpdu_rate != config.lacpdu_rate.value
-    ):
+    if config.lacpdu_rate is not None and link.bond_lacpdu_rate != config.lacpdu_rate.value:
         needs_down = True
     if config.primary and link.bond_primary != socket.if_nametoindex(config.primary):
         needs_down = True

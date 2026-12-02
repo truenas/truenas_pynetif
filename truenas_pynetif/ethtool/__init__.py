@@ -1,7 +1,7 @@
 from truenas_pynetif.ethtool.constants import (
+    PORT_TYPE_NAMES,
     Duplex,
     FecMode,
-    PORT_TYPE_NAMES,
     PortType,
     Transceiver,
 )

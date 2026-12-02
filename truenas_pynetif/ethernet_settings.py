@@ -2,9 +2,8 @@ from logging import getLogger
 import subprocess
 from typing import Self, TypedDict
 
-from truenas_pynetif.ethtool import DeviceNotFound, OperationNotSupported, FecModeName, get_ethtool
+from truenas_pynetif.ethtool import DeviceNotFound, FecModeName, OperationNotSupported, get_ethtool
 from truenas_pynetif.utils import run
-
 
 logger = getLogger(__name__)
 

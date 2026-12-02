@@ -28,9 +28,7 @@ from truenas_pynetif.netlink._core import (
 __all__ = ("get_routes", "get_link_routes", "get_default_route")
 
 
-def _parse_route_payload(
-    payload: bytes, ifname_cache: dict[int, str | None] | None = None
-) -> RouteInfo | None:
+def _parse_route_payload(payload: bytes, ifname_cache: dict[int, str | None] | None = None) -> RouteInfo | None:
     """Parse a NEWROUTE payload into RouteInfo. Returns None if invalid."""
     if len(payload) < 12:
         return None
@@ -181,9 +179,7 @@ def get_link_routes(
         oif_attr = pack_nlattr_u32(RTAAttr.OIF, index)
         payload = rtmsg + table_attr + oif_attr
 
-        msg = pack_nlmsg(
-            RTMType.GETROUTE, NLMsgFlags.REQUEST | NLMsgFlags.DUMP, payload
-        )
+        msg = pack_nlmsg(RTMType.GETROUTE, NLMsgFlags.REQUEST | NLMsgFlags.DUMP, payload)
         sock.send(msg)
 
         ifname_cache: dict[int, str | None] = {index: name}

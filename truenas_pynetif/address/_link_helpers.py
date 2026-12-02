@@ -94,16 +94,10 @@ def rem_member(sock: socket.socket, name: str | None, index: int | None) -> None
     send_link_msg(sock, RTMType.NEWLINK, index, pack_nlattr_u32(IFLAAttr.MASTER, 0))
 
 
-def get_members(
-    links: dict[str, LinkInfo], name: str | None, index: int | None
-) -> tuple[tuple[str, int], ...]:
+def get_members(links: dict[str, LinkInfo], name: str | None, index: int | None) -> tuple[tuple[str, int], ...]:
     """Get the (name, index) of each member of a bond or bridge."""
     master_index = _resolve_index(name, index)
-    return tuple(
-        (ifname, info.index)
-        for ifname, info in links.items()
-        if info.master == master_index
-    )
+    return tuple((ifname, info.index) for ifname, info in links.items() if info.master == master_index)
 
 
 def _create_link(

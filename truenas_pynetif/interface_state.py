@@ -1,5 +1,5 @@
-import time
 from dataclasses import dataclass
+import time
 from typing import Any
 
 from truenas_pynetif.address.constants import AddressFamily, IFOperState

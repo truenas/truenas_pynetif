@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 import socket
 import struct
-from contextlib import AbstractContextManager
 
 from truenas_pynetif.diag.constants import (
     NETLINK_SOCK_DIAG,
@@ -43,9 +43,7 @@ def _build_inet_diag_req(
     header = struct.pack("BBBxI", family, protocol, 0, states)
     # inet_diag_sockid (all zeroes = no filter):
     #   sport(be16) + dport(be16) + src(be32[4]) + dst(be32[4]) + if(u32) + cookie(u64)
-    sockid = struct.pack("!HH4I4I", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) + struct.pack(
-        "IQ", 0, 0
-    )
+    sockid = struct.pack("!HH4I4I", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) + struct.pack("IQ", 0, 0)
     return header + sockid
 
 
