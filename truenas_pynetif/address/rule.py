@@ -20,6 +20,7 @@ from truenas_pynetif.netlink._core import (
     parse_attrs,
     recv_msgs,
     unpack_str,
+    unpack_u32,
 )
 from truenas_pynetif.netlink.dataclass_types import RuleInfo
 
@@ -75,11 +76,11 @@ def get_rules(
 
         table = rule_table
         if FRAAttr.TABLE in attrs and len(attrs[FRAAttr.TABLE]) >= 4:
-            table = struct.unpack("I", attrs[FRAAttr.TABLE][:4])[0]
+            table = unpack_u32(attrs[FRAAttr.TABLE])
 
         priority = None
         if FRAAttr.PRIORITY in attrs and len(attrs[FRAAttr.PRIORITY]) >= 4:
-            priority = struct.unpack("I", attrs[FRAAttr.PRIORITY][:4])[0]
+            priority = unpack_u32(attrs[FRAAttr.PRIORITY])
 
         src = None
         if FRAAttr.SRC in attrs:
@@ -95,7 +96,7 @@ def get_rules(
 
         fwmark = None
         if FRAAttr.FWMARK in attrs and len(attrs[FRAAttr.FWMARK]) >= 4:
-            fwmark = struct.unpack("I", attrs[FRAAttr.FWMARK][:4])[0]
+            fwmark = unpack_u32(attrs[FRAAttr.FWMARK])
 
         protocol = None
         if FRAAttr.PROTOCOL in attrs and len(attrs[FRAAttr.PROTOCOL]) >= 1:

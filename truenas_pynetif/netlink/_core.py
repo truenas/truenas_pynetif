@@ -35,6 +35,7 @@ __all__ = (
     "recv_msgs",
     "resolve_ifname",
     "unpack_str",
+    "unpack_u32",
 )
 
 # Netlink protocols
@@ -199,6 +200,11 @@ def parse_attrs(data: bytes, offset: int = 0) -> dict[int, bytes]:
 def unpack_str(data: bytes) -> str:
     """Unpack a string netlink attribute."""
     return data.rstrip(b"\x00").decode("utf-8", errors="replace")
+
+
+def unpack_u32(data: bytes) -> int:
+    """Unpack a u32 netlink attribute."""
+    return int(struct.unpack_from("I", data)[0])
 
 
 def format_address(family: int, data: bytes) -> str | None:

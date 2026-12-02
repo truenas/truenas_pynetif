@@ -55,12 +55,10 @@ def configure_vlan(
     # Try to create VLAN (avoid TOCTOU by catching EEXIST)
     try:
         create_vlan(sock, config.name, config.tag, parent_index=parent_link.index)
-        links[config.name] = get_link(sock, name=config.name)
     except NetlinkError as e:
-        if e.errno == errno.EEXIST:
-            links[config.name] = get_link(sock, name=config.name)
-        else:
+        if e.errno != errno.EEXIST:
             raise
+    links[config.name] = get_link(sock, name=config.name)
 
     link = links[config.name]
 
