@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import errno
+from functools import partial
 import socket
 from typing import Literal
 
@@ -58,24 +59,24 @@ def configure_bond(
     }
     target_mode = mode_map[config.mode]
 
+    create = partial(
+        create_bond,
+        sock,
+        config.name,
+        mode=target_mode,
+        xmit_hash_policy=config.xmit_hash_policy,
+        lacpdu_rate=config.lacpdu_rate,
+        miimon=config.miimon,
+        primary=config.primary,
+    )
+
     # Try to create bond (avoid TOCTOU by catching EEXIST)
     try:
-        create_bond(
-            sock,
-            config.name,
-            mode=target_mode,
-            xmit_hash_policy=config.xmit_hash_policy,
-            lacpdu_rate=config.lacpdu_rate,
-            miimon=config.miimon,
-            primary=config.primary,
-        )
-        links[config.name] = get_link(sock, name=config.name)
+        create()
     except NetlinkError as e:
-        if e.errno == errno.EEXIST:
-            # Interface already exists, fetch it
-            links[config.name] = get_link(sock, name=config.name)
-        else:
+        if e.errno != errno.EEXIST:
             raise
+    links[config.name] = get_link(sock, name=config.name)
 
     link = links[config.name]
 
@@ -85,15 +86,7 @@ def configure_bond(
 
     if current_members and config.members and current_members[0] != config.members[0]:
         delete_link(sock, index=link.index)
-        create_bond(
-            sock,
-            config.name,
-            mode=target_mode,
-            xmit_hash_policy=config.xmit_hash_policy,
-            lacpdu_rate=config.lacpdu_rate,
-            miimon=config.miimon,
-            primary=config.primary,
-        )
+        create()
         links[config.name] = get_link(sock, name=config.name)
         link = links[config.name]
         current_members = []
