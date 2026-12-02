@@ -25,7 +25,7 @@ __all__ = (
 )
 
 # Map operstate int to link state string
-_OPERSTATE_TO_LINK_STATE = MappingProxyType(
+OPERSTATE_TO_LINK_STATE = MappingProxyType(
     {
         IFOperState.UNKNOWN: "LINK_STATE_UNKNOWN",
         IFOperState.NOTPRESENT: "LINK_STATE_NOTPRESENT",
@@ -94,7 +94,7 @@ class InterfaceState:
         link = self.link
         try:
             operstate_enum = IFOperState(link.operstate)
-            link_state = _OPERSTATE_TO_LINK_STATE.get(operstate_enum, f"LINK_STATE_{link.operstate}")
+            link_state = OPERSTATE_TO_LINK_STATE.get(operstate_enum, f"LINK_STATE_{link.operstate}")
         except ValueError:
             link_state = f"LINK_STATE_{link.operstate}"
 

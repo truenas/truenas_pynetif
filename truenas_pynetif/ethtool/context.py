@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from contextvars import ContextVar
-import threading
+from functools import cache
 from types import MappingProxyType
 
 from truenas_pynetif.ethtool.constants import EthSS
@@ -10,27 +10,23 @@ from truenas_pynetif.netlink import NetlinkError
 
 __all__ = ("close_ethtool", "get_ethtool")
 
-_link_mode_names: MappingProxyType[int, str] | None = None
-_feature_names: MappingProxyType[int, str] | None = None
-_cache_init_lock = threading.Lock()
-_ethtool_ctx: ContextVar[EthtoolNetlink | None] = ContextVar("ethtool", default=None)
+ETHTOOL_CTX: ContextVar[EthtoolNetlink | None] = ContextVar("ethtool", default=None)
 
 
+@cache
 def ensure_global_caches() -> tuple[MappingProxyType[int, str], MappingProxyType[int, str]]:
-    global _link_mode_names, _feature_names
-    if _link_mode_names is not None and _feature_names is not None:
-        return _link_mode_names, _feature_names
-    with _cache_init_lock:
-        if _link_mode_names is not None and _feature_names is not None:
-            return _link_mode_names, _feature_names
-        with EthtoolNetlink() as eth:
-            _link_mode_names = MappingProxyType(eth.query_string_set(EthSS.LINK_MODES))
-            _feature_names = MappingProxyType(eth.query_string_set(EthSS.FEATURES))
-        return _link_mode_names, _feature_names
+    """Return the names of the link modes and of the features.
+
+    The kernel code holds these names. They change only with a new kernel, so query them one time.
+    """
+    with EthtoolNetlink() as eth:
+        link_mode_names = MappingProxyType(eth.query_string_set(EthSS.LINK_MODES))
+        feature_names = MappingProxyType(eth.query_string_set(EthSS.FEATURES))
+    return link_mode_names, feature_names
 
 
 def get_ethtool() -> EthtoolNetlink:
-    eth = _ethtool_ctx.get()
+    eth = ETHTOOL_CTX.get()
     needs_reconnect = False
     if eth is None:
         needs_reconnect = True
@@ -53,14 +49,14 @@ def get_ethtool() -> EthtoolNetlink:
         eth.connect()
         eth._link_mode_names = link_modes
         eth._feature_names = features
-        _ethtool_ctx.set(eth)
+        ETHTOOL_CTX.set(eth)
     if eth is None:
         raise NetlinkError("Socket not available")
     return eth
 
 
 def close_ethtool() -> None:
-    eth = _ethtool_ctx.get()
+    eth = ETHTOOL_CTX.get()
     if eth is not None:
         eth.close()
-        _ethtool_ctx.set(None)
+        ETHTOOL_CTX.set(None)

@@ -19,7 +19,8 @@ Read `README.md` first. It gives the packages, the usage and the check commands.
   keyword-only.
 - Make each global container immutable. Use `MappingProxyType`, `tuple` or `frozenset`.
   A global string or number is fine.
-- Do not start a function name with an underscore.
+- Do not start a function name or a global name with an underscore.
+- Write the name of a global constant in capitals. A logger and a type alias are exceptions.
 - Add a function to `__all__` when other modules or programs import it.
 - Use absolute imports, also in the same package. Do not use relative imports.
 - Use `from __future__ import annotations` in each file. Do not use string annotations.
