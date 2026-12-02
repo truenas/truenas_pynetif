@@ -4,7 +4,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["ipv6_netmask_to_prefixlen"]
+__all__ = ("ipv6_netmask_to_prefixlen",)
 
 
 def ipv6_netmask_to_prefixlen(netmask: str) -> int:

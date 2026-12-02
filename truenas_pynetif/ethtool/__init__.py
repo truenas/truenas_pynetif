@@ -5,6 +5,7 @@ from truenas_pynetif.ethtool.constants import (
     PortType,
     Transceiver,
 )
+from truenas_pynetif.ethtool.context import close_ethtool, get_ethtool
 from truenas_pynetif.ethtool.netlink import (
     DeviceNotFound,
     EthtoolNetlink,
@@ -14,11 +15,9 @@ from truenas_pynetif.ethtool.netlink import (
     LinkModesInfo,
     NetlinkError,
     OperationNotSupported,
-    close_ethtool,
-    get_ethtool,
 )
 
-__all__ = [
+__all__ = (
     "DeviceNotFound",
     "Duplex",
     "EthtoolNetlink",
@@ -34,4 +33,4 @@ __all__ = [
     "Transceiver",
     "close_ethtool",
     "get_ethtool",
-]
+)
