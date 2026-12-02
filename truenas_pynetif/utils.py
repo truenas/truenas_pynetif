@@ -2,7 +2,7 @@ from enum import IntEnum
 import subprocess
 from typing import Any
 
-__all__ = ["bitmask_to_set", "INTERNAL_INTERFACES", "run"]
+__all__ = ("bitmask_to_set", "INTERNAL_INTERFACES", "run")
 
 
 # Keep this as an immutable type since this

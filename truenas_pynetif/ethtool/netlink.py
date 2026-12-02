@@ -43,7 +43,7 @@ from truenas_pynetif.netlink._core import (
     unpack_u32,
 )
 
-__all__ = [
+__all__ = (
     "DeviceNotFound",
     "EthtoolNetlink",
     "FeaturesInfo",
@@ -52,7 +52,7 @@ __all__ = [
     "LinkModesInfo",
     "NetlinkError",
     "OperationNotSupported",
-]
+)
 
 
 FecModeName = Literal["AUTO", "OFF", "RS", "BASER", "LLRS"]

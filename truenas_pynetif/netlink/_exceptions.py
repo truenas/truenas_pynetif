@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import errno
 
-__all__ = [
+__all__ = (
     "AddressAlreadyExists",
     "AddressDoesNotExist",
     "NetlinkError",
@@ -14,7 +14,7 @@ __all__ = [
     "ParentInterfaceNotFound",
     "RouteAlreadyExists",
     "RouteDoesNotExist",
-]
+)
 
 
 class NetlinkError(Exception):

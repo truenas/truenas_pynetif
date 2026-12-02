@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import time
+from types import MappingProxyType
 from typing import Any
 
 from truenas_pynetif.address.constants import AddressFamily, IFOperState
@@ -24,15 +25,17 @@ __all__ = (
 )
 
 # Map operstate int to link state string
-_OPERSTATE_TO_LINK_STATE = {
-    IFOperState.UNKNOWN: "LINK_STATE_UNKNOWN",
-    IFOperState.NOTPRESENT: "LINK_STATE_NOTPRESENT",
-    IFOperState.DOWN: "LINK_STATE_DOWN",
-    IFOperState.LOWERLAYERDOWN: "LINK_STATE_LOWERLAYERDOWN",
-    IFOperState.TESTING: "LINK_STATE_TESTING",
-    IFOperState.DORMANT: "LINK_STATE_DORMANT",
-    IFOperState.UP: "LINK_STATE_UP",
-}
+_OPERSTATE_TO_LINK_STATE = MappingProxyType(
+    {
+        IFOperState.UNKNOWN: "LINK_STATE_UNKNOWN",
+        IFOperState.NOTPRESENT: "LINK_STATE_NOTPRESENT",
+        IFOperState.DOWN: "LINK_STATE_DOWN",
+        IFOperState.LOWERLAYERDOWN: "LINK_STATE_LOWERLAYERDOWN",
+        IFOperState.TESTING: "LINK_STATE_TESTING",
+        IFOperState.DORMANT: "LINK_STATE_DORMANT",
+        IFOperState.UP: "LINK_STATE_UP",
+    }
+)
 
 
 def flags_to_names(flags: int) -> list[str]:
