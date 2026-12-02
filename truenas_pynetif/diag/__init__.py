@@ -1,4 +1,4 @@
-from truenas_pynetif.diag.constants import SockState, SS_ALL
+from truenas_pynetif.diag.constants import SS_ALL, SockState
 from truenas_pynetif.diag.inet_diag import get_inet_diag, netlink_diag
 from truenas_pynetif.netlink.dataclass_types import InetDiagSockInfo
 

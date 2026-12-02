@@ -1,4 +1,5 @@
 from enum import IntEnum, IntFlag
+from types import MappingProxyType
 
 
 class EthtoolFlags(IntFlag):
@@ -164,3 +165,49 @@ class RxHashField(IntFlag):
     L4_B_2_3 = 1 << 7  # dst port for TCP/UDP/SCTP
     GTP_TEID = 1 << 8
     IP6_FL = 1 << 9
+
+
+class PortType(IntEnum):
+    TP = 0x00
+    AUI = 0x01
+    MII = 0x02
+    FIBRE = 0x03
+    BNC = 0x04
+    DA = 0x05
+    NONE = 0xEF
+    OTHER = 0xFF
+
+
+PORT_TYPE_NAMES: MappingProxyType[PortType, str] = MappingProxyType(
+    {
+        PortType.TP: "Twisted Pair",
+        PortType.AUI: "AUI",
+        PortType.MII: "MII",
+        PortType.FIBRE: "Fibre",
+        PortType.BNC: "BNC",
+        PortType.DA: "Direct Attach Copper",
+        PortType.NONE: "None",
+        PortType.OTHER: "Other",
+    }
+)
+
+
+class Duplex(IntEnum):
+    HALF = 0
+    FULL = 1
+    UNKNOWN = 0xFF
+
+
+class Transceiver(IntEnum):
+    INTERNAL = 0
+    EXTERNAL = 1
+
+
+# These are ETHTOOL_LINK_MODE_FEC_*_BIT values from ethtool_link_mode_bit_indices.
+class FecMode(IntEnum):
+    """FEC link mode bit indices as reported by ETHTOOL_A_FEC_ACTIVE."""
+
+    OFF = 49  # ETHTOOL_LINK_MODE_FEC_NONE_BIT
+    RS = 50  # ETHTOOL_LINK_MODE_FEC_RS_BIT
+    BASER = 51  # ETHTOOL_LINK_MODE_FEC_BASER_BIT
+    LLRS = 74  # ETHTOOL_LINK_MODE_FEC_LLRS_BIT

@@ -177,9 +177,7 @@ def replace_address(
         index: Interface index (mutually exclusive with name)
         broadcast: Broadcast address for IPv4 (auto-calculated if None)
     """
-    send_address_msg(
-        sock, RTMType.NEWADDR, NLMsgFlags.REPLACE, address, prefixlen, name, index, broadcast=broadcast
-    )
+    send_address_msg(sock, RTMType.NEWADDR, NLMsgFlags.REPLACE, address, prefixlen, name, index, broadcast=broadcast)
 
 
 def flush_addresses(

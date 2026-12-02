@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import socket
-import struct
 from contextlib import AbstractContextManager
+import socket
 
 from truenas_pynetif.netlink._core import (
     NLMsgFlags,
@@ -12,6 +11,7 @@ from truenas_pynetif.netlink._core import (
     parse_attrs,
     recv_msgs,
     unpack_str,
+    unpack_u32,
 )
 from truenas_pynetif.netlink._exceptions import NetlinkError
 from truenas_pynetif.netlink.dataclass_types import RDMALinkInfo
@@ -38,8 +38,8 @@ def _query_rdma_links(sock: socket.socket) -> list[RDMALinkInfo]:
     for dev in _request(sock, NLDevCmd.GET, NLMsgFlags.DUMP):
         name = unpack_str(dev[NLDevAttr.DEV_NAME])
         # A device reply carries its port count in PORT_INDEX
-        port_count = struct.unpack("I", dev[NLDevAttr.PORT_INDEX])[0]
-        dev_index = struct.unpack("I", dev[NLDevAttr.DEV_INDEX])[0]
+        port_count = unpack_u32(dev[NLDevAttr.PORT_INDEX])
+        dev_index = unpack_u32(dev[NLDevAttr.DEV_INDEX])
         for port_index in range(1, port_count + 1):
             attrs = pack_nlattr_u32(NLDevAttr.DEV_INDEX, dev_index)
             attrs += pack_nlattr_u32(NLDevAttr.PORT_INDEX, port_index)

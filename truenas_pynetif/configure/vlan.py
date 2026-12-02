@@ -4,9 +4,9 @@ from dataclasses import dataclass
 import errno
 import socket
 
-from truenas_pynetif.address.vlan import create_vlan
 from truenas_pynetif.address.get_links import get_link, get_links
-from truenas_pynetif.address.link import delete_link, set_link_up, set_link_mtu
+from truenas_pynetif.address.link import delete_link, set_link_mtu, set_link_up
+from truenas_pynetif.address.vlan import create_vlan
 from truenas_pynetif.netlink import (
     DeviceNotFound,
     LinkInfo,
@@ -55,12 +55,10 @@ def configure_vlan(
     # Try to create VLAN (avoid TOCTOU by catching EEXIST)
     try:
         create_vlan(sock, config.name, config.tag, parent_index=parent_link.index)
-        links[config.name] = get_link(sock, name=config.name)
     except NetlinkError as e:
-        if e.errno == errno.EEXIST:
-            links[config.name] = get_link(sock, name=config.name)
-        else:
+        if e.errno != errno.EEXIST:
             raise
+    links[config.name] = get_link(sock, name=config.name)
 
     link = links[config.name]
 

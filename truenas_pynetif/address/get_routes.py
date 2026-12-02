@@ -22,14 +22,13 @@ from truenas_pynetif.netlink._core import (
     parse_attrs,
     recv_msgs,
     resolve_ifname,
+    unpack_u32,
 )
 
 __all__ = ("get_routes", "get_link_routes", "get_default_route")
 
 
-def _parse_route_payload(
-    payload: bytes, ifname_cache: dict[int, str | None] | None = None
-) -> RouteInfo | None:
+def _parse_route_payload(payload: bytes, ifname_cache: dict[int, str | None] | None = None) -> RouteInfo | None:
     """Parse a NEWROUTE payload into RouteInfo. Returns None if invalid."""
     if len(payload) < 12:
         return None
@@ -69,13 +68,13 @@ def _parse_route_payload(
     if RTAAttr.PREFSRC in attrs:
         prefsrc = format_address(rtm_family, attrs[RTAAttr.PREFSRC])
     if RTAAttr.OIF in attrs and len(attrs[RTAAttr.OIF]) >= 4:
-        oif = struct.unpack("I", attrs[RTAAttr.OIF][:4])[0]
+        oif = unpack_u32(attrs[RTAAttr.OIF])
         if ifname_cache is not None:
             oif_name = resolve_ifname(oif, ifname_cache)
     if RTAAttr.PRIORITY in attrs and len(attrs[RTAAttr.PRIORITY]) >= 4:
-        priority = struct.unpack("I", attrs[RTAAttr.PRIORITY][:4])[0]
+        priority = unpack_u32(attrs[RTAAttr.PRIORITY])
     if RTAAttr.TABLE in attrs and len(attrs[RTAAttr.TABLE]) >= 4:
-        table = struct.unpack("I", attrs[RTAAttr.TABLE][:4])[0]
+        table = unpack_u32(attrs[RTAAttr.TABLE])
 
     return RouteInfo(
         family=rtm_family,
@@ -180,9 +179,7 @@ def get_link_routes(
         oif_attr = pack_nlattr_u32(RTAAttr.OIF, index)
         payload = rtmsg + table_attr + oif_attr
 
-        msg = pack_nlmsg(
-            RTMType.GETROUTE, NLMsgFlags.REQUEST | NLMsgFlags.DUMP, payload
-        )
+        msg = pack_nlmsg(RTMType.GETROUTE, NLMsgFlags.REQUEST | NLMsgFlags.DUMP, payload)
         sock.send(msg)
 
         ifname_cache: dict[int, str | None] = {index: name}

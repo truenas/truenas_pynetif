@@ -1,6 +1,6 @@
+from contextlib import AbstractContextManager, contextmanager
 import socket
 import struct
-from contextlib import AbstractContextManager, contextmanager
 from typing import Generator, Iterator
 
 from truenas_pynetif.netlink._exceptions import (
@@ -35,6 +35,7 @@ __all__ = (
     "recv_msgs",
     "resolve_ifname",
     "unpack_str",
+    "unpack_u32",
 )
 
 # Netlink protocols
@@ -131,9 +132,7 @@ def pack_nlmsg(msg_type: int, flags: int, payload: bytes, seq: int = 1) -> bytes
     return struct.pack("IHHII", nlmsg_len, msg_type, flags, seq, 0) + payload
 
 
-def pack_genlmsg(
-    family_id: int, cmd: int, version: int, attrs: bytes, seq: int = 1
-) -> bytes:
+def pack_genlmsg(family_id: int, cmd: int, version: int, attrs: bytes, seq: int = 1) -> bytes:
     """Pack a generic netlink message."""
     genlhdr = struct.pack("BBH", cmd, version, 0)
     payload = genlhdr + attrs
@@ -150,9 +149,7 @@ def recv_msgs(sock: socket.socket) -> list[tuple[int, bytes]]:
         while offset < len(data):
             if offset + 16 > len(data):
                 break
-            nlmsg_len, nlmsg_type, nlmsg_flags, nlmsg_seq, nlmsg_pid = (
-                struct.unpack_from("IHHII", data, offset)
-            )
+            nlmsg_len, nlmsg_type, nlmsg_flags, nlmsg_seq, nlmsg_pid = struct.unpack_from("IHHII", data, offset)
             if nlmsg_len < 16:
                 break
             if nlmsg_flags & NLMsgFlags.DUMP_INTR:
@@ -199,6 +196,11 @@ def parse_attrs(data: bytes, offset: int = 0) -> dict[int, bytes]:
 def unpack_str(data: bytes) -> str:
     """Unpack a string netlink attribute."""
     return data.rstrip(b"\x00").decode("utf-8", errors="replace")
+
+
+def unpack_u32(data: bytes) -> int:
+    """Unpack a u32 netlink attribute."""
+    return int(struct.unpack_from("I", data)[0])
 
 
 def format_address(family: int, data: bytes) -> str | None:

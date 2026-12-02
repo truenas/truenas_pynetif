@@ -20,6 +20,7 @@ from truenas_pynetif.netlink._core import (
     parse_attrs,
     recv_msgs,
     unpack_str,
+    unpack_u32,
 )
 
 __all__ = ("get_links", "get_link", "link_exists")
@@ -31,9 +32,7 @@ def _parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
         return None
 
     # Parse ifinfomsg header
-    ifi_family, ifi_type, ifi_index, ifi_flags, ifi_change = struct.unpack_from(
-        "BxHiII", payload, 0
-    )
+    ifi_family, ifi_type, ifi_index, ifi_flags, ifi_change = struct.unpack_from("BxHiII", payload, 0)
     # Parse attributes after ifinfomsg (16 bytes)
     attrs = parse_attrs(payload, 16)
 
@@ -51,7 +50,7 @@ def _parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
     broadcast = None
 
     if IFLAAttr.MTU in attrs:
-        mtu = struct.unpack("I", attrs[IFLAAttr.MTU][:4])[0]
+        mtu = unpack_u32(attrs[IFLAAttr.MTU])
     if IFLAAttr.OPERSTATE in attrs:
         operstate = attrs[IFLAAttr.OPERSTATE][0]
     if IFLAAttr.ADDRESS in attrs:
@@ -71,24 +70,24 @@ def _parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
     num_rx_queues = 1
 
     if IFLAAttr.TXQLEN in attrs:
-        txqlen = struct.unpack("I", attrs[IFLAAttr.TXQLEN][:4])[0]
+        txqlen = unpack_u32(attrs[IFLAAttr.TXQLEN])
     if IFLAAttr.MIN_MTU in attrs:
-        min_mtu = struct.unpack("I", attrs[IFLAAttr.MIN_MTU][:4])[0]
+        min_mtu = unpack_u32(attrs[IFLAAttr.MIN_MTU])
     if IFLAAttr.MAX_MTU in attrs:
-        max_mtu = struct.unpack("I", attrs[IFLAAttr.MAX_MTU][:4])[0]
+        max_mtu = unpack_u32(attrs[IFLAAttr.MAX_MTU])
     if IFLAAttr.CARRIER in attrs:
         carrier = attrs[IFLAAttr.CARRIER][0] != 0
     if IFLAAttr.CARRIER_CHANGES in attrs:
-        carrier_changes = struct.unpack("I", attrs[IFLAAttr.CARRIER_CHANGES][:4])[0]
+        carrier_changes = unpack_u32(attrs[IFLAAttr.CARRIER_CHANGES])
     if IFLAAttr.NUM_TX_QUEUES in attrs:
-        num_tx_queues = struct.unpack("I", attrs[IFLAAttr.NUM_TX_QUEUES][:4])[0]
+        num_tx_queues = unpack_u32(attrs[IFLAAttr.NUM_TX_QUEUES])
     if IFLAAttr.NUM_RX_QUEUES in attrs:
-        num_rx_queues = struct.unpack("I", attrs[IFLAAttr.NUM_RX_QUEUES][:4])[0]
+        num_rx_queues = unpack_u32(attrs[IFLAAttr.NUM_RX_QUEUES])
 
     # Master device index (for bond members, bridge ports, etc.)
     master = None
     if IFLAAttr.MASTER in attrs:
-        master = struct.unpack("I", attrs[IFLAAttr.MASTER][:4])[0]
+        master = unpack_u32(attrs[IFLAAttr.MASTER])
 
     # Parent device info (for USB detection, etc.)
     parentbus = None
@@ -130,27 +129,19 @@ def _parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
                 if IFLABondAttr.MODE in info_data:
                     bond_mode = info_data[IFLABondAttr.MODE][0]
                 if IFLABondAttr.MIIMON in info_data:
-                    bond_miimon = struct.unpack(
-                        "I", info_data[IFLABondAttr.MIIMON][:4]
-                    )[0]
+                    bond_miimon = unpack_u32(info_data[IFLABondAttr.MIIMON])
                 if IFLABondAttr.XMIT_HASH_POLICY in info_data:
                     bond_xmit_hash_policy = info_data[IFLABondAttr.XMIT_HASH_POLICY][0]
                 if IFLABondAttr.AD_LACP_RATE in info_data:
                     bond_lacpdu_rate = info_data[IFLABondAttr.AD_LACP_RATE][0]
                 if IFLABondAttr.PRIMARY in info_data:
-                    bond_primary = struct.unpack(
-                        "I", info_data[IFLABondAttr.PRIMARY][:4]
-                    )[0]
+                    bond_primary = unpack_u32(info_data[IFLABondAttr.PRIMARY])
 
             elif kind == "bridge":
                 if IFLABridgeAttr.STP_STATE in info_data:
-                    bridge_stp_state = struct.unpack(
-                        "I", info_data[IFLABridgeAttr.STP_STATE][:4]
-                    )[0]
+                    bridge_stp_state = unpack_u32(info_data[IFLABridgeAttr.STP_STATE])
                 if IFLABridgeAttr.PRIORITY in info_data:
-                    bridge_priority = struct.unpack(
-                        "H", info_data[IFLABridgeAttr.PRIORITY][:2]
-                    )[0]
+                    bridge_priority = struct.unpack("H", info_data[IFLABridgeAttr.PRIORITY][:2])[0]
 
             elif kind == "vlan":
                 if IFLAVlanAttr.ID in info_data:
@@ -158,7 +149,7 @@ def _parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
 
     # Parse IFLA_LINK for vlan parent interface index
     if IFLAAttr.LINK in attrs and kind == "vlan":
-        vlan_parent = struct.unpack("I", attrs[IFLAAttr.LINK][:4])[0]
+        vlan_parent = unpack_u32(attrs[IFLAAttr.LINK])
 
     return ifname, LinkInfo(
         index=ifi_index,
@@ -206,9 +197,7 @@ def get_links(sock: socket.socket) -> dict[str, LinkInfo]:
     # Build ifinfomsg: family(1) + pad(1) + type(2) + index(4) + flags(4) + change(4) = 16 bytes
     ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, 0, 0, 0)
     # Add IFLA_EXT_MASK to request extended info but skip stats
-    ext_mask = pack_nlattr_u32(
-        IFLAAttr.EXT_MASK, RTEXTFilter.VF | RTEXTFilter.SKIP_STATS
-    )
+    ext_mask = pack_nlattr_u32(IFLAAttr.EXT_MASK, RTEXTFilter.VF | RTEXTFilter.SKIP_STATS)
     payload = ifinfomsg + ext_mask
     msg = pack_nlmsg(RTMType.GETLINK, NLMsgFlags.REQUEST | NLMsgFlags.DUMP, payload)
     sock.send(msg)
