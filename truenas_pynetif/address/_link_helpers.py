@@ -19,14 +19,17 @@ from truenas_pynetif.netlink._core import (
 
 __all__ = (
     "add_member",
+    "create_link",
     "get_members",
     "rem_member",
+    "resolve_index",
     "send_link_msg",
+    "set_link_flags",
     "set_link_info",
 )
 
 
-def _resolve_index(name: str | None = None, index: int | None = None) -> int:
+def resolve_index(name: str | None = None, index: int | None = None) -> int:
     """Resolve interface name to index, or return index if provided.
 
     Args:
@@ -83,24 +86,24 @@ def add_member(
     master_index: int | None,
 ) -> None:
     """Attach an interface to a bond or bridge."""
-    index = _resolve_index(name, index)
-    master_index = _resolve_index(master, master_index)
+    index = resolve_index(name, index)
+    master_index = resolve_index(master, master_index)
     send_link_msg(sock, RTMType.NEWLINK, index, pack_nlattr_u32(IFLAAttr.MASTER, master_index))
 
 
 def rem_member(sock: socket.socket, name: str | None, index: int | None) -> None:
     """Detach an interface from its bond or bridge."""
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     send_link_msg(sock, RTMType.NEWLINK, index, pack_nlattr_u32(IFLAAttr.MASTER, 0))
 
 
 def get_members(links: dict[str, LinkInfo], name: str | None, index: int | None) -> tuple[tuple[str, int], ...]:
     """Get the (name, index) of each member of a bond or bridge."""
-    master_index = _resolve_index(name, index)
+    master_index = resolve_index(name, index)
     return tuple((ifname, info.index) for ifname, info in links.items() if info.master == master_index)
 
 
-def _create_link(
+def create_link(
     sock: socket.socket,
     name: str,
     kind: str,
@@ -121,7 +124,7 @@ def _create_link(
     send_link_msg(sock, RTMType.NEWLINK, 0, attrs, nlmsg_flags=NLMsgFlags.EXCL | NLMsgFlags.CREATE)
 
 
-def _set_link_flags(
+def set_link_flags(
     sock: socket.socket,
     flags: int,
     change: int,
@@ -130,5 +133,5 @@ def _set_link_flags(
     index: int | None = None,
 ) -> None:
     """Set interface flags via RTM_NEWLINK."""
-    index = _resolve_index(name, index)
+    index = resolve_index(name, index)
     send_link_msg(sock, RTMType.NEWLINK, index, flags=flags, change=change)
