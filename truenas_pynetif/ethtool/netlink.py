@@ -1,12 +1,13 @@
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 import socket
 import struct
 import threading
-from contextvars import ContextVar
-from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Iterable, Literal, Self, TypedDict
 
 from truenas_pynetif.ethtool.constants import (
+    PORT_TYPE_NAMES,
     CtrlAttr,
     CtrlCmd,
     Duplex,
@@ -14,8 +15,8 @@ from truenas_pynetif.ethtool.constants import (
     EthtoolABitset,
     EthtoolABitsetBit,
     EthtoolABitsetBits,
-    EthtoolAFec,
     EthtoolAFeatures,
+    EthtoolAFec,
     EthtoolAFlow,
     EthtoolAHeader,
     EthtoolALinkinfo,
@@ -24,14 +25,13 @@ from truenas_pynetif.ethtool.constants import (
     EthtoolAPrivflags,
     EthtoolARss,
     EthtoolAString,
+    EthtoolAStrings,
     EthtoolAStringset,
     EthtoolAStringsets,
-    EthtoolAStrings,
     EthtoolAStrset,
     EthtoolFlags,
     EthtoolMsg,
     FecMode,
-    PORT_TYPE_NAMES,
     PortType,
     RxHashField,
     Transceiver,
@@ -152,11 +152,7 @@ class EthtoolNetlink:
         self._sock.send(msg)
 
     def recv_attrs(self) -> list[dict[int, bytes]]:
-        return [
-            parse_attrs(payload, 4)
-            for msg_type, payload in self._recv_msgs()
-            if msg_type == self._family_id
-        ]
+        return [parse_attrs(payload, 4) for msg_type, payload in self._recv_msgs() if msg_type == self._family_id]
 
     def request(self, cmd: EthtoolMsg, attrs: bytes) -> list[dict[int, bytes]]:
         self.send_request(cmd, attrs)
@@ -490,9 +486,7 @@ class EthtoolNetlink:
         try:
             for attrs in self.recv_attrs():
                 if EthtoolAPrivflags.FLAGS in attrs:
-                    _, enabled_bits, mask_bits = self._parse_bitset(
-                        attrs[EthtoolAPrivflags.FLAGS]
-                    )
+                    _, enabled_bits, mask_bits = self._parse_bitset(attrs[EthtoolAPrivflags.FLAGS])
         except (DeviceNotFound, OperationNotSupported):
             return {}
 
@@ -558,9 +552,7 @@ class EthtoolNetlink:
             mask |= int(bit)
 
         header = self._make_header(ifname)
-        flow_hash_nest = pack_nlattr_nested(
-            EthtoolARss.FLOW_HASH, pack_nlattr_u32(int(flow_attr), mask)
-        )
+        flow_hash_nest = pack_nlattr_nested(EthtoolARss.FLOW_HASH, pack_nlattr_u32(int(flow_attr), mask))
         self.request(EthtoolMsg.RSS_SET, header + flow_hash_nest)
 
 

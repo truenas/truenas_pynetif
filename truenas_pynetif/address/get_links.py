@@ -32,9 +32,7 @@ def _parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
         return None
 
     # Parse ifinfomsg header
-    ifi_family, ifi_type, ifi_index, ifi_flags, ifi_change = struct.unpack_from(
-        "BxHiII", payload, 0
-    )
+    ifi_family, ifi_type, ifi_index, ifi_flags, ifi_change = struct.unpack_from("BxHiII", payload, 0)
     # Parse attributes after ifinfomsg (16 bytes)
     attrs = parse_attrs(payload, 16)
 
@@ -143,9 +141,7 @@ def _parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
                 if IFLABridgeAttr.STP_STATE in info_data:
                     bridge_stp_state = unpack_u32(info_data[IFLABridgeAttr.STP_STATE])
                 if IFLABridgeAttr.PRIORITY in info_data:
-                    bridge_priority = struct.unpack(
-                        "H", info_data[IFLABridgeAttr.PRIORITY][:2]
-                    )[0]
+                    bridge_priority = struct.unpack("H", info_data[IFLABridgeAttr.PRIORITY][:2])[0]
 
             elif kind == "vlan":
                 if IFLAVlanAttr.ID in info_data:
@@ -201,9 +197,7 @@ def get_links(sock: socket.socket) -> dict[str, LinkInfo]:
     # Build ifinfomsg: family(1) + pad(1) + type(2) + index(4) + flags(4) + change(4) = 16 bytes
     ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, 0, 0, 0)
     # Add IFLA_EXT_MASK to request extended info but skip stats
-    ext_mask = pack_nlattr_u32(
-        IFLAAttr.EXT_MASK, RTEXTFilter.VF | RTEXTFilter.SKIP_STATS
-    )
+    ext_mask = pack_nlattr_u32(IFLAAttr.EXT_MASK, RTEXTFilter.VF | RTEXTFilter.SKIP_STATS)
     payload = ifinfomsg + ext_mask
     msg = pack_nlmsg(RTMType.GETLINK, NLMsgFlags.REQUEST | NLMsgFlags.DUMP, payload)
     sock.send(msg)

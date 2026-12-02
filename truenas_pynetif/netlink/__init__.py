@@ -1,11 +1,3 @@
-from truenas_pynetif.netlink.dataclass_types import (
-    AddressInfo,
-    InetDiagSockInfo,
-    LinkInfo,
-    RDMALinkInfo,
-    RouteInfo,
-    RuleInfo,
-)
 from truenas_pynetif.netlink._core import netlink_route
 from truenas_pynetif.netlink._exceptions import (
     AddressAlreadyExists,
@@ -19,6 +11,14 @@ from truenas_pynetif.netlink._exceptions import (
     ParentInterfaceNotFound,
     RouteAlreadyExists,
     RouteDoesNotExist,
+)
+from truenas_pynetif.netlink.dataclass_types import (
+    AddressInfo,
+    InetDiagSockInfo,
+    LinkInfo,
+    RDMALinkInfo,
+    RouteInfo,
+    RuleInfo,
 )
 
 __all__ = (

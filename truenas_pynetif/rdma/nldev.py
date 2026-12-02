@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import socket
 from contextlib import AbstractContextManager
+import socket
 
 from truenas_pynetif.netlink._core import (
     NLMsgFlags,
