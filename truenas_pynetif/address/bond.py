@@ -1,27 +1,21 @@
 import errno
 import socket
-import struct
 
-from truenas_pynetif.address._link_helpers import _create_link, _resolve_index
+from truenas_pynetif.address._link_helpers import (
+    add_member,
+    _create_link,
+    get_members,
+    rem_member,
+    _resolve_index,
+    set_link_info,
+)
 from truenas_pynetif.address.constants import (
-    AddressFamily,
     BondLacpRate,
     BondMode,
     BondXmitHashPolicy,
-    IFLAAttr,
     IFLABondAttr,
-    IFLAInfoAttr,
-    RTMType,
 )
-from truenas_pynetif.netlink._core import (
-    NLMsgFlags,
-    pack_nlattr_nested,
-    pack_nlattr_str,
-    pack_nlattr_u8,
-    pack_nlattr_u32,
-    pack_nlmsg,
-    recv_msgs,
-)
+from truenas_pynetif.netlink._core import pack_nlattr_u8, pack_nlattr_u32
 from truenas_pynetif.netlink._exceptions import BondHasMembers, NetlinkError
 from truenas_pynetif.netlink.dataclass_types import LinkInfo
 
@@ -127,18 +121,7 @@ def set_bond_primary(
     """
     bond_index = _resolve_index(name, index)
     primary_index = _resolve_index(primary, primary_index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, bond_index, 0, 0)
-
-    info_data = pack_nlattr_u32(IFLABondAttr.PRIMARY, primary_index)
-    linkinfo = pack_nlattr_str(IFLAInfoAttr.KIND, "bond")
-    linkinfo += pack_nlattr_nested(IFLAInfoAttr.DATA, info_data)
-    attrs = pack_nlattr_nested(IFLAAttr.LINKINFO, linkinfo)
-
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
-    recv_msgs(sock)
+    set_link_info(sock, bond_index, "bond", pack_nlattr_u32(IFLABondAttr.PRIMARY, primary_index))
 
 
 def bond_add_member(
@@ -158,15 +141,7 @@ def bond_add_member(
         master: Name of the bond interface (mutually exclusive with master_index)
         master_index: Index of the bond interface (mutually exclusive with master)
     """
-    index = _resolve_index(name, index)
-    master_index = _resolve_index(master, master_index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, 0, 0)
-    attrs = pack_nlattr_u32(IFLAAttr.MASTER, master_index)
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
-    recv_msgs(sock)
+    add_member(sock, name, index, master, master_index)
 
 
 def bond_rem_member(
@@ -182,14 +157,7 @@ def bond_rem_member(
         name: Name of interface to remove (mutually exclusive with index)
         index: Index of interface to remove (mutually exclusive with name)
     """
-    index = _resolve_index(name, index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, 0, 0)
-    attrs = pack_nlattr_u32(IFLAAttr.MASTER, 0)
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
-    recv_msgs(sock)
+    rem_member(sock, name, index)
 
 
 def get_bond_members(
@@ -208,12 +176,7 @@ def get_bond_members(
     Returns:
         Tuple of (name, index) tuples for each member interface.
     """
-    bond_index = _resolve_index(name, index)
-    return tuple(
-        (ifname, info.index)
-        for ifname, info in links.items()
-        if info.master == bond_index
-    )
+    return get_members(links, name, index)
 
 
 def set_bond_mode(
@@ -239,19 +202,8 @@ def set_bond_mode(
         BondHasMembers: If the bond has members attached.
     """
     index = _resolve_index(name, index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, 0, 0)
-
-    info_data = pack_nlattr_u8(IFLABondAttr.MODE, mode)
-    linkinfo = pack_nlattr_str(IFLAInfoAttr.KIND, "bond")
-    linkinfo += pack_nlattr_nested(IFLAInfoAttr.DATA, info_data)
-    attrs = pack_nlattr_nested(IFLAAttr.LINKINFO, linkinfo)
-
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
     try:
-        recv_msgs(sock)
+        set_link_info(sock, index, "bond", pack_nlattr_u8(IFLABondAttr.MODE, mode))
     except NetlinkError as e:
         if str(errno.ENOTEMPTY) in str(e):
             raise BondHasMembers(
@@ -277,18 +229,7 @@ def set_bond_miimon(
         index: Bond interface index (mutually exclusive with name)
     """
     index = _resolve_index(name, index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, 0, 0)
-
-    info_data = pack_nlattr_u32(IFLABondAttr.MIIMON, miimon)
-    linkinfo = pack_nlattr_str(IFLAInfoAttr.KIND, "bond")
-    linkinfo += pack_nlattr_nested(IFLAInfoAttr.DATA, info_data)
-    attrs = pack_nlattr_nested(IFLAAttr.LINKINFO, linkinfo)
-
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
-    recv_msgs(sock)
+    set_link_info(sock, index, "bond", pack_nlattr_u32(IFLABondAttr.MIIMON, miimon))
 
 
 def set_bond_xmit_hash_policy(
@@ -307,18 +248,7 @@ def set_bond_xmit_hash_policy(
         index: Bond interface index (mutually exclusive with name)
     """
     index = _resolve_index(name, index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, 0, 0)
-
-    info_data = pack_nlattr_u8(IFLABondAttr.XMIT_HASH_POLICY, xmit_hash_policy)
-    linkinfo = pack_nlattr_str(IFLAInfoAttr.KIND, "bond")
-    linkinfo += pack_nlattr_nested(IFLAInfoAttr.DATA, info_data)
-    attrs = pack_nlattr_nested(IFLAAttr.LINKINFO, linkinfo)
-
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
-    recv_msgs(sock)
+    set_link_info(sock, index, "bond", pack_nlattr_u8(IFLABondAttr.XMIT_HASH_POLICY, xmit_hash_policy))
 
 
 def set_lacpdu_rate(
@@ -337,15 +267,4 @@ def set_lacpdu_rate(
         index: Bond interface index (mutually exclusive with name)
     """
     index = _resolve_index(name, index)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, 0, 0)
-
-    info_data = pack_nlattr_u8(IFLABondAttr.AD_LACP_RATE, lacpdu_rate)
-    linkinfo = pack_nlattr_str(IFLAInfoAttr.KIND, "bond")
-    linkinfo += pack_nlattr_nested(IFLAInfoAttr.DATA, info_data)
-    attrs = pack_nlattr_nested(IFLAAttr.LINKINFO, linkinfo)
-
-    msg = pack_nlmsg(
-        RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg + attrs
-    )
-    sock.send(msg)
-    recv_msgs(sock)
+    set_link_info(sock, index, "bond", pack_nlattr_u8(IFLABondAttr.AD_LACP_RATE, lacpdu_rate))

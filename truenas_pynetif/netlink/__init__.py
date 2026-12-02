@@ -7,7 +7,7 @@ from truenas_pynetif.netlink.dataclass_types import (
     RouteInfo,
     RuleInfo,
 )
-from truenas_pynetif.netlink._core import netlink_route, netlink_generic
+from truenas_pynetif.netlink._core import netlink_route
 from truenas_pynetif.netlink._exceptions import (
     AddressAlreadyExists,
     AddressDoesNotExist,
@@ -41,6 +41,5 @@ __all__ = (
     "RouteDoesNotExist",
     "RouteInfo",
     "RuleInfo",
-    "netlink_generic",
     "netlink_route",
 )

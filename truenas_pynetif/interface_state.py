@@ -35,7 +35,7 @@ _OPERSTATE_TO_LINK_STATE = {
 
 def _flags_to_names(flags: int) -> list[str]:
     """Convert interface flags bitmask to list of flag names."""
-    return [f.name for f in InterfaceFlags if flags & f]
+    return [f.name for f in InterfaceFlags if flags & f and f.name]
 
 
 def _address_to_alias_dict(addr: AddressInfo) -> dict[str, str | int]:

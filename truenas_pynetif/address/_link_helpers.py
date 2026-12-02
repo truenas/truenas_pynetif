@@ -7,13 +7,22 @@ from truenas_pynetif.address.constants import (
     IFLAInfoAttr,
     RTMType,
 )
-from truenas_pynetif.netlink import DeviceNotFound
+from truenas_pynetif.netlink import DeviceNotFound, LinkInfo
 from truenas_pynetif.netlink._core import (
     NLMsgFlags,
     pack_nlattr_nested,
     pack_nlattr_str,
+    pack_nlattr_u32,
     pack_nlmsg,
     recv_msgs,
+)
+
+__all__ = (
+    "add_member",
+    "get_members",
+    "rem_member",
+    "send_link_msg",
+    "set_link_info",
 )
 
 
@@ -41,6 +50,62 @@ def _resolve_index(name: str | None = None, index: int | None = None) -> int:
         raise DeviceNotFound(f"No such device: {name}")
 
 
+def send_link_msg(
+    sock: socket.socket,
+    msg_type: int,
+    index: int,
+    attrs: bytes = b"",
+    *,
+    flags: int = 0,
+    change: int = 0,
+    nlmsg_flags: int = 0,
+) -> None:
+    """Send a link request and wait for the ACK."""
+    # ifinfomsg: family(1) + pad(1) + type(2) + index(4) + flags(4) + change(4)
+    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, flags, change)
+    msg = pack_nlmsg(msg_type, NLMsgFlags.REQUEST | NLMsgFlags.ACK | nlmsg_flags, ifinfomsg + attrs)
+    sock.send(msg)
+    recv_msgs(sock)
+
+
+def set_link_info(sock: socket.socket, index: int, kind: str, info_data: bytes) -> None:
+    """Set the IFLA_LINKINFO data of an interface."""
+    linkinfo = pack_nlattr_str(IFLAInfoAttr.KIND, kind)
+    linkinfo += pack_nlattr_nested(IFLAInfoAttr.DATA, info_data)
+    send_link_msg(sock, RTMType.NEWLINK, index, pack_nlattr_nested(IFLAAttr.LINKINFO, linkinfo))
+
+
+def add_member(
+    sock: socket.socket,
+    name: str | None,
+    index: int | None,
+    master: str | None,
+    master_index: int | None,
+) -> None:
+    """Attach an interface to a bond or bridge."""
+    index = _resolve_index(name, index)
+    master_index = _resolve_index(master, master_index)
+    send_link_msg(sock, RTMType.NEWLINK, index, pack_nlattr_u32(IFLAAttr.MASTER, master_index))
+
+
+def rem_member(sock: socket.socket, name: str | None, index: int | None) -> None:
+    """Detach an interface from its bond or bridge."""
+    index = _resolve_index(name, index)
+    send_link_msg(sock, RTMType.NEWLINK, index, pack_nlattr_u32(IFLAAttr.MASTER, 0))
+
+
+def get_members(
+    links: dict[str, LinkInfo], name: str | None, index: int | None
+) -> tuple[tuple[str, int], ...]:
+    """Get the (name, index) of each member of a bond or bridge."""
+    master_index = _resolve_index(name, index)
+    return tuple(
+        (ifname, info.index)
+        for ifname, info in links.items()
+        if info.master == master_index
+    )
+
+
 def _create_link(
     sock: socket.socket,
     name: str,
@@ -50,9 +115,6 @@ def _create_link(
     extra_attrs: bytes = b"",
 ) -> None:
     """Create a virtual interface via RTM_NEWLINK."""
-    # ifinfomsg: family(1) + pad(1) + type(2) + index(4) + flags(4) + change(4)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, 0, 0, 0)
-
     # Build IFLA_LINKINFO nested attribute
     linkinfo_attrs = pack_nlattr_str(IFLAInfoAttr.KIND, kind)
     if info_data:
@@ -62,10 +124,7 @@ def _create_link(
     attrs += extra_attrs
     attrs += pack_nlattr_nested(IFLAAttr.LINKINFO, linkinfo_attrs)
 
-    flags = NLMsgFlags.REQUEST | NLMsgFlags.ACK | NLMsgFlags.EXCL | NLMsgFlags.CREATE
-    msg = pack_nlmsg(RTMType.NEWLINK, flags, ifinfomsg + attrs)
-    sock.send(msg)
-    recv_msgs(sock)
+    send_link_msg(sock, RTMType.NEWLINK, 0, attrs, nlmsg_flags=NLMsgFlags.EXCL | NLMsgFlags.CREATE)
 
 
 def _set_link_flags(
@@ -78,9 +137,4 @@ def _set_link_flags(
 ) -> None:
     """Set interface flags via RTM_NEWLINK."""
     index = _resolve_index(name, index)
-
-    # ifinfomsg: family(1) + pad(1) + type(2) + index(4) + flags(4) + change(4)
-    ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, index, flags, change)
-    msg = pack_nlmsg(RTMType.NEWLINK, NLMsgFlags.REQUEST | NLMsgFlags.ACK, ifinfomsg)
-    sock.send(msg)
-    recv_msgs(sock)
+    send_link_msg(sock, RTMType.NEWLINK, index, flags=flags, change=change)
