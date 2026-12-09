@@ -136,10 +136,14 @@ def configure_bond(
     for member in current_members_set - desired_members_set:
         bond_rem_member(sock, index=links[member].index)
 
-    for member in desired_members_set - current_members_set:
+    # The first member can set the MAC address of the bond.
+    for member in config.members:
+        if member in current_members_set:
+            continue
         # Kernel requires the interface to be DOWN before it can join a bond
         set_link_down(sock, index=links[member].index)
         bond_add_member(sock, index=links[member].index, master_index=link.index)
+        current_members_set.add(member)
 
     # Bring up all members
     for member in config.members:
