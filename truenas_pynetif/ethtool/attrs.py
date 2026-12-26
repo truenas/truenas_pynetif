@@ -7,6 +7,7 @@ from truenas_pynetif.ethtool.constants import (
     EthtoolABitsetBit,
     EthtoolABitsetBits,
     EthtoolAHeader,
+    EthtoolAStatsGrp,
     EthtoolAString,
     EthtoolAStrings,
     EthtoolAStringset,
@@ -21,21 +22,23 @@ from truenas_pynetif.netlink._core import (
     parse_attrs,
     unpack_str,
     unpack_u32,
+    unpack_u64,
 )
 
 __all__ = (
     "make_header",
     "pack_compact_bitset",
     "parse_bitset",
+    "parse_stats_group",
     "parse_stringsets",
 )
 
 
-def make_header(ifname: str, flags: int = 0) -> bytes:
+def make_header(ifname: str, flags: int = 0, attr_type: int = EthtoolAHeader.HEADER) -> bytes:
     name_attr = pack_nlattr_str(EthtoolAHeader.DEV_NAME, ifname)
     if flags:
         name_attr += pack_nlattr_u32(EthtoolAHeader.FLAGS, flags)
-    return pack_nlattr_nested(EthtoolAHeader.HEADER, name_attr)
+    return pack_nlattr_nested(attr_type, name_attr)
 
 
 def pack_compact_bitset(value_bits: Iterable[int], mask_bits: Iterable[int], size: int) -> bytes:
@@ -88,6 +91,16 @@ def parse_bitset(data: bytes) -> tuple[int, set[int], set[int]]:
                 if bit_index is not None:
                     mask_bits.add(bit_index)
     return size, value_bits, mask_bits
+
+
+def parse_stats_group(data: bytes) -> dict[int, int]:
+    """Parse the counters of an ETHTOOL_A_STATS_GRP attribute."""
+    stats: dict[int, int] = {}
+    for attr_type, attr_data in iter_attrs(data):
+        if attr_type == EthtoolAStatsGrp.STAT:
+            for stat, value in iter_attrs(attr_data):
+                stats[stat] = unpack_u64(value)
+    return stats
 
 
 def parse_stringsets(data: bytes, names: dict[int, str]) -> None:

@@ -8,7 +8,7 @@ Python library that TrueNAS middleware uses to query and configure Linux network
 |---------|---------|
 | `address` | Links, addresses, routes, rules and stats (rtnetlink). Create bonds, bridges, VLANs and dummy links. |
 | `configure` | Bring a bond, bridge or VLAN to a desired state. |
-| `ethtool` | Link modes, features, FEC, private flags and RSS (ethtool netlink). |
+| `ethtool` | Link modes, features, FEC, private flags, RSS and the traffic counters of a port, which include RDMA (ethtool netlink). |
 | `rdma` | RDMA devices and their network interfaces (RDMA netlink). |
 | `diag` | Socket information (sock_diag). |
 | `netlink` | Shared netlink code, exceptions and result dataclasses. |

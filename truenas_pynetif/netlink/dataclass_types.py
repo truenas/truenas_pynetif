@@ -123,6 +123,19 @@ class LinkStats:
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
+class MACStats:
+    """Traffic counters of the MAC of a physical port.
+
+    They include traffic that the network stack does not see, such as RDMA, so they are higher than
+    the counters in LinkStats. The bytes include the Ethernet header and the FCS."""
+
+    rx_packets: int
+    tx_packets: int
+    rx_bytes: int
+    tx_bytes: int
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
 class RouteInfo:
     """Routing table entry information."""
 
