@@ -85,11 +85,15 @@ class LinkInfo:
     # VLAN-specific (only when kind == "vlan")
     vlan_id: int | None = None
     vlan_parent: int | None = None
+    # Counters (only from get_links with stats=True)
+    stats: LinkStats | None = None
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
 class LinkStats:
-    """Interface counters from rtnl_link_stats64."""
+    """Interface counters from rtnl_link_stats64.
+
+    The fields must have the same names and the same order as in the kernel struct."""
 
     rx_packets: int
     tx_packets: int
@@ -99,6 +103,23 @@ class LinkStats:
     tx_errors: int
     rx_dropped: int
     tx_dropped: int
+    multicast: int
+    collisions: int
+    rx_length_errors: int
+    rx_over_errors: int
+    rx_crc_errors: int
+    rx_frame_errors: int
+    rx_fifo_errors: int
+    rx_missed_errors: int
+    tx_aborted_errors: int
+    tx_carrier_errors: int
+    tx_fifo_errors: int
+    tx_heartbeat_errors: int
+    tx_window_errors: int
+    rx_compressed: int
+    tx_compressed: int
+    rx_nohandler: int
+    rx_otherhost_dropped: int
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)

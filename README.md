@@ -25,6 +25,8 @@ with netlink_route() as sock:
         print(name, link.mtu)
 ```
 
+`get_links(sock, stats=True)` also gives the counters of each interface in `link.stats`.
+
 `ethtool` is different. `get_ethtool()` returns a connection that it keeps for the current context.
 
 ```python
