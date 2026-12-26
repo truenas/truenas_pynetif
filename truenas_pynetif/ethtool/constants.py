@@ -34,6 +34,7 @@ class EthtoolMsg(IntEnum):
     PRIVFLAGS_SET = 14
     FEC_GET = 29
     FEC_SET = 30
+    STATS_GET = 32
     RSS_GET = 38
     RSS_SET = 48
 
@@ -114,6 +115,28 @@ class EthtoolAFec(IntEnum):
 class EthtoolAPrivflags(IntEnum):
     HEADER = 1
     FLAGS = 2
+
+
+class EthtoolAStats(IntEnum):
+    HEADER = 2
+    GROUPS = 3
+    GRP = 4
+
+
+class EthtoolAStatsGrp(IntEnum):
+    ID = 2
+    STAT = 4
+
+
+class EthtoolStats(IntEnum):
+    ETH_MAC = 1
+
+
+class EthtoolAStatsEthMAC(IntEnum):
+    TX_PKT = 0
+    RX_PKT = 3
+    TX_BYTES = 6
+    RX_BYTES = 12
 
 
 class EthSS(IntEnum):

@@ -4,7 +4,13 @@ import struct
 from types import MappingProxyType
 from typing import Literal, Self, TypedDict
 
-from truenas_pynetif.ethtool.attrs import make_header, pack_compact_bitset, parse_bitset, parse_stringsets
+from truenas_pynetif.ethtool.attrs import (
+    make_header,
+    pack_compact_bitset,
+    parse_bitset,
+    parse_stats_group,
+    parse_stringsets,
+)
 from truenas_pynetif.ethtool.constants import (
     PORT_TYPE_NAMES,
     RX_FLOW_HASH_SPEC_BITS,
@@ -20,16 +26,19 @@ from truenas_pynetif.ethtool.constants import (
     EthtoolALinkstate,
     EthtoolAPrivflags,
     EthtoolARss,
+    EthtoolAStats,
+    EthtoolAStatsEthMAC,
     EthtoolAStringset,
     EthtoolAStringsets,
     EthtoolAStrset,
     EthtoolFlags,
     EthtoolMsg,
+    EthtoolStats,
     FecMode,
     PortType,
     Transceiver,
 )
-from truenas_pynetif.netlink import DeviceNotFound, NetlinkError, OperationNotSupported
+from truenas_pynetif.netlink import DeviceNotFound, MACStats, NetlinkError, OperationNotSupported
 from truenas_pynetif.netlink._core import (
     GENL_ID_CTRL,
     NETLINK_GENERIC,
@@ -50,6 +59,7 @@ __all__ = (
     "FecModeName",
     "LinkInfo",
     "LinkModesInfo",
+    "MACStats",
     "NetlinkError",
     "OperationNotSupported",
 )
@@ -315,6 +325,25 @@ class EthtoolNetlink:
             if EthtoolALinkstate.LINK in attrs:
                 return attrs[EthtoolALinkstate.LINK][0] == 1
         return False
+
+    def get_mac_stats(self, ifname: str) -> MACStats | None:
+        """Get the traffic counters of a physical port, which include RDMA.
+
+        Returns None if the driver does not give all of them. In kernel 6.18, mlx5 does.
+        """
+        header = make_header(ifname, attr_type=EthtoolAStats.HEADER)
+        groups = pack_compact_bitset([EthtoolStats.ETH_MAC], [EthtoolStats.ETH_MAC], EthtoolStats.ETH_MAC + 1)
+        for attrs in self.request(EthtoolMsg.STATS_GET, header + pack_nlattr_nested(EthtoolAStats.GROUPS, groups)):
+            if EthtoolAStats.GRP in attrs:
+                stats = parse_stats_group(attrs[EthtoolAStats.GRP])
+                if stats.keys() >= set(EthtoolAStatsEthMAC):
+                    return MACStats(
+                        rx_packets=stats[EthtoolAStatsEthMAC.RX_PKT],
+                        tx_packets=stats[EthtoolAStatsEthMAC.TX_PKT],
+                        rx_bytes=stats[EthtoolAStatsEthMAC.RX_BYTES],
+                        tx_bytes=stats[EthtoolAStatsEthMAC.TX_BYTES],
+                    )
+        return None
 
     def query_string_set(self, string_set_id: int, ifname: str = "lo") -> dict[int, str]:
         stringset_id = pack_nlattr_u32(EthtoolAStringset.ID, string_set_id)

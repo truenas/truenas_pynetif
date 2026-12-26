@@ -13,6 +13,7 @@ from truenas_pynetif.ethtool.netlink import (
     FecModeName,
     LinkInfo,
     LinkModesInfo,
+    MACStats,
     NetlinkError,
     OperationNotSupported,
 )
@@ -26,6 +27,7 @@ __all__ = (
     "FecModeName",
     "LinkInfo",
     "LinkModesInfo",
+    "MACStats",
     "NetlinkError",
     "OperationNotSupported",
     "PortType",

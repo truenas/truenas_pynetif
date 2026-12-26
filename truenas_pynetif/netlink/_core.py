@@ -36,6 +36,7 @@ __all__ = (
     "resolve_ifname",
     "unpack_str",
     "unpack_u32",
+    "unpack_u64",
 )
 
 # Netlink protocols
@@ -201,6 +202,11 @@ def unpack_str(data: bytes) -> str:
 def unpack_u32(data: bytes) -> int:
     """Unpack a u32 netlink attribute."""
     return int(struct.unpack_from("I", data)[0])
+
+
+def unpack_u64(data: bytes) -> int:
+    """Unpack a u64 netlink attribute."""
+    return int(struct.unpack_from("Q", data)[0])
 
 
 def format_address(family: int, data: bytes) -> str | None:

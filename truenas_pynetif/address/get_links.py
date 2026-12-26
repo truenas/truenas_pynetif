@@ -11,6 +11,7 @@ from truenas_pynetif.address.constants import (
     RTEXTFilter,
     RTMType,
 )
+from truenas_pynetif.address.get_stats import parse_link_stats
 from truenas_pynetif.netlink import DeviceNotFound, LinkInfo
 from truenas_pynetif.netlink._core import (
     NLMsgFlags,
@@ -26,7 +27,7 @@ from truenas_pynetif.netlink._core import (
 __all__ = ("get_links", "get_link", "link_exists", "parse_link_payload")
 
 
-def parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
+def parse_link_payload(payload: bytes, *, stats: bool = False) -> tuple[str, LinkInfo] | None:
     """Parse a NEWLINK payload into (ifname, LinkInfo). Returns None if invalid."""
     if len(payload) < 16:
         return None
@@ -151,6 +152,10 @@ def parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
     if IFLAAttr.LINK in attrs and kind == "vlan":
         vlan_parent = unpack_u32(attrs[IFLAAttr.LINK])
 
+    link_stats = None
+    if stats and IFLAAttr.STATS64 in attrs:
+        link_stats = parse_link_stats(attrs[IFLAAttr.STATS64])
+
     return ifname, LinkInfo(
         index=ifi_index,
         flags=ifi_flags,
@@ -180,6 +185,7 @@ def parse_link_payload(payload: bytes) -> tuple[str, LinkInfo] | None:
         bridge_priority=bridge_priority,
         vlan_id=vlan_id,
         vlan_parent=vlan_parent,
+        stats=link_stats,
     )
 
 
@@ -192,13 +198,16 @@ def link_exists(name: str) -> bool:
         return False
 
 
-def get_links(sock: socket.socket) -> dict[str, LinkInfo]:
-    """Get all network interfaces."""
+def get_links(sock: socket.socket, *, stats: bool = False) -> dict[str, LinkInfo]:
+    """Get all network interfaces, with their counters if stats is True."""
     # Build ifinfomsg: family(1) + pad(1) + type(2) + index(4) + flags(4) + change(4) = 16 bytes
     ifinfomsg = struct.pack("BxHiII", AddressFamily.UNSPEC, 0, 0, 0, 0)
     # Add IFLA_EXT_MASK to request extended info but skip stats
-    ext_mask = pack_nlattr_u32(IFLAAttr.EXT_MASK, RTEXTFilter.VF | RTEXTFilter.SKIP_STATS)
-    payload = ifinfomsg + ext_mask
+    ext_filter = RTEXTFilter.VF | RTEXTFilter.SKIP_STATS
+    if stats:
+        # With VF, the kernel also asks the driver for the counters of each virtual function
+        ext_filter = RTEXTFilter(0)
+    payload = ifinfomsg + pack_nlattr_u32(IFLAAttr.EXT_MASK, ext_filter)
     msg = pack_nlmsg(RTMType.GETLINK, NLMsgFlags.REQUEST | NLMsgFlags.DUMP, payload)
     sock.send(msg)
 
@@ -206,7 +215,7 @@ def get_links(sock: socket.socket) -> dict[str, LinkInfo]:
     for msg_type, payload in recv_msgs(sock):
         if msg_type != RTMType.NEWLINK:
             continue
-        if result := parse_link_payload(payload):
+        if result := parse_link_payload(payload, stats=stats):
             ifname, link_info = result
             links[ifname] = link_info
 
