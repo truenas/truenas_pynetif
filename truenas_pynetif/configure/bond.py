@@ -81,16 +81,16 @@ def configure_bond(
     link = links[config.name]
 
     # Check if first member changed (requires recreate)
+    # The bond keeps the MAC address of the first member that joined. The links dict does not have the join order.
     current_members = [m[0] for m in get_bond_members(links, index=link.index)]
-    recreated = False
+    mac_owners = [m for m in current_members if links[m].perm_address == link.address]
 
-    if current_members and config.members and current_members[0] != config.members[0]:
+    if config.members and mac_owners and config.members[0] not in mac_owners:
         delete_link(sock, index=link.index)
         create()
         links[config.name] = get_link(sock, name=config.name)
         link = links[config.name]
         current_members = []
-        recreated = True
 
     # Update bond settings if changed
     needs_down = False
@@ -127,16 +127,14 @@ def configure_bond(
         set_link_up(sock, index=link.index)
         links[config.name] = get_link(sock, name=config.name)
 
-    if not recreated:
-        current_members = [m[0] for m in get_bond_members(links, index=link.index)]
+    for member in current_members:
+        if member not in config.members:
+            bond_rem_member(sock, index=links[member].index)
 
-    current_members_set = set(current_members)
-    desired_members_set = set(config.members)
-
-    for member in current_members_set - desired_members_set:
-        bond_rem_member(sock, index=links[member].index)
-
-    for member in desired_members_set - current_members_set:
+    # The bond gets its MAC address from the first member that joins.
+    for member in config.members:
+        if member in current_members:
+            continue
         # Kernel requires the interface to be DOWN before it can join a bond
         set_link_down(sock, index=links[member].index)
         bond_add_member(sock, index=links[member].index, master_index=link.index)
